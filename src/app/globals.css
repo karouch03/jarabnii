@@ -1,0 +1,138 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #faf9f6;
+  --surface-beige: #efebe3;
+  --surface-panel: #f4f1ea;
+  --surface-card: #e9e6df;
+  --surface-about: #eeebe3;
+  --forest: #263a30;
+  --forest-hover: #3b5544;
+  --sage: #405747;
+  --dot: #597759;
+  --dot-halo: #d9e2d3;
+  --ink: #242822;
+  --ink-secondary: #50574d;
+  --ink-muted: #62685e;
+  --ink-subtle: #71766d;
+  --border: #dedbd3;
+  --border-strong: #d7d5cc;
+  --notice-fg: #f6f4e9;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-beige: var(--surface-beige);
+  --color-panel: var(--surface-panel);
+  --color-card-bg: var(--surface-card);
+  --color-forest: var(--forest);
+  --color-forest-hover: var(--forest-hover);
+  --color-sage: var(--sage);
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-border-soft: var(--border);
+  --color-border-strong: var(--border-strong);
+  --font-sans: "DM Sans", Arial, sans-serif;
+  --font-serif: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-arabic: "IBM Plex Sans Arabic", sans-serif;
+  --font-arabic-serif: "Amiri", Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--bg);
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: "DM Sans", Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+html[dir="rtl"] body {
+  font-family: "IBM Plex Sans Arabic", Arial, sans-serif;
+}
+
+.font-editorial {
+  font-family: "Playfair Display", Georgia, "Times New Roman", serif;
+}
+
+html[dir="rtl"] .font-editorial {
+  font-family: "Amiri", Georgia, serif;
+}
+
+button,
+select,
+input,
+textarea {
+  font: inherit;
+}
+
+button,
+a,
+select {
+  cursor: pointer;
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid #70866b;
+  outline-offset: 2px;
+}
+
+/* Soft edge mask for hero studio model portrait matching Jarbnii_Prototype.html */
+.model-mask {
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+/* Eyebrow indicator dot */
+.eyebrow-dot {
+  width: 7px;
+  height: 7px;
+  background-color: var(--dot);
+  border-radius: 9999px;
+  box-shadow: 0 0 0 3px var(--dot-halo);
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #f4f1ea;
+}
+::-webkit-scrollbar-thumb {
+  background: #c9c4b8;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9fa399;
+}
