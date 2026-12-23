@@ -91,7 +91,7 @@ export function LookStudio({ looks }: { looks: Look[] }) {
     const p = item.product;
     const v = getVariantForItem(item);
     if (!p || !v || v.stock <= 0) return;
-    addItem(
+    const added = addItem(
       {
         productId: p.id,
         slug: p.slug,
@@ -110,7 +110,7 @@ export function LookStudio({ looks }: { looks: Look[] }) {
       },
       false
     );
-    showToast(t.cart.addedToast);
+    showToast(added ? t.cart.addedToast : t.product.outOfStock);
   };
 
   const handleAddFullLook = () => {
@@ -139,8 +139,8 @@ export function LookStudio({ looks }: { looks: Look[] }) {
       .filter((x): x is NonNullable<typeof x> => x !== null);
 
     if (list.length > 0) {
-      addItemsBulk(list, true);
-      showToast(t.lookStudio.addedFullLook);
+      const added = addItemsBulk(list, true);
+      showToast(added > 0 ? t.lookStudio.addedFullLook : t.product.outOfStock);
     }
   };
 

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -14,6 +14,7 @@ import {
   LogOut,
   Package,
   Plus,
+  RefreshCw,
   Search,
   ShoppingBag,
   Sparkles,
@@ -49,6 +50,45 @@ type AdminTab = 'overview' | 'products' | 'categories' | 'looks' | 'orders' | 's
 
 const LOCAL_ORDERS_KEY = 'jarbnii_demo_orders_v1';
 
+const adminLabels = {
+  fr: { store: 'Voir la boutique', client: 'Client', governorate: 'Gouvernorat', total: 'Total', status: 'Statut', details: 'Détails', lookItems: 'Articles du look', lookName: 'Nom du look', fees: 'Frais (TND)', free: 'Gratuit dès (TND)', delay: 'Délai (jours)' },
+  en: { store: 'View store', client: 'Customer', governorate: 'Governorate', total: 'Total', status: 'Status', details: 'Details', lookItems: 'Look items', lookName: 'Look name', fees: 'Fees (TND)', free: 'Free from (TND)', delay: 'Delivery days' },
+  ar: { store: 'عرض المتجر', client: 'العميل', governorate: 'الولاية', total: 'المجموع', status: 'الحالة', details: 'التفاصيل', lookItems: 'منتجات الإطلالة', lookName: 'اسم الإطلالة', fees: 'التكلفة (TND)', free: 'مجاني ابتداءً من (TND)', delay: 'مدة التوصيل بالأيام' },
+};
+
+function NumberEditor({ value, onSave, className, label, step = 1, nullable = false }: {
+  value: number | null;
+  onSave: (value: number | null) => Promise<boolean>;
+  className: string;
+  label: string;
+  step?: number;
+  nullable?: boolean;
+}) {
+  const { showToast } = useCart();
+  const [draft, setDraft] = useState(value === null ? '' : String(value));
+  const [saving, setSaving] = useState(false);
+  useEffect(() => setDraft(value === null ? '' : String(value)), [value]);
+  const save = async () => {
+    const next = draft === '' && nullable ? null : draft === '' ? NaN : Number(draft);
+    if ((next !== null && (!Number.isFinite(next) || next < 0)) || next === value) {
+      setDraft(value === null ? '' : String(value));
+      return;
+    }
+    setSaving(true);
+    try {
+      if (!(await onSave(next))) setDraft(value === null ? '' : String(value));
+    } catch {
+      setDraft(value === null ? '' : String(value));
+      showToast('Enregistrement impossible. Réessayez.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return <input type="number" min={0} step={step} value={draft} disabled={saving}
+    aria-label={label} className={className} onChange={(e) => setDraft(e.target.value)}
+    onBlur={() => void save()} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />;
+}
+
 export function AdminDashboardClient({
   initialProducts,
   initialCategories,
@@ -67,6 +107,7 @@ export function AdminDashboardClient({
   userEmail: string | null;
 }) {
   const { locale, setLocale, t } = useLanguage();
+  const labels = adminLabels[locale];
   const { showToast } = useCart();
   const router = useRouter();
 
@@ -81,6 +122,15 @@ export function AdminDashboardClient({
   const [orderSearch, setOrderSearch] = useState('');
   const [orderStatusFilter, setOrderStatusFilter] = useState<string>('all');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [orderSyncError, setOrderSyncError] = useState(false);
+  const [orderSyncing, setOrderSyncing] = useState(false);
+  const orderRequest = useRef<AbortController | null>(null);
+  const orderMutation = useRef(false);
+  const syncLabels = {
+    fr: { refresh: 'Actualiser', automatic: 'Actualisation automatique toutes les 15 secondes', error: 'Impossible de charger les commandes. Vérifiez la connexion et réessayez.', date: 'Date', payment: 'Paiement à la livraison' },
+    en: { refresh: 'Refresh', automatic: 'Automatically refreshed every 15 seconds', error: 'Unable to load orders. Check the connection and try again.', date: 'Date', payment: 'Cash on delivery' },
+    ar: { refresh: 'تحديث', automatic: 'تحديث تلقائي كل 15 ثانية', error: 'تعذر تحميل الطلبات. تحقق من الاتصال وحاول مجدداً.', date: 'التاريخ', payment: 'الدفع عند الاستلام' },
+  }[locale];
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [creatingProduct, setCreatingProduct] = useState(false);
 
@@ -98,6 +148,55 @@ export function AdminDashboardClient({
       // ignore
     }
   }, [supabaseConnected, initialOrders]);
+
+  // Keep the order list current while the dashboard is open.
+  const refreshOrders = useCallback(async () => {
+    if (!supabaseConnected || orderRequest.current || orderMutation.current) return;
+    const controller = new AbortController();
+    orderRequest.current = controller;
+    setOrderSyncing(true);
+    try {
+      const response = await fetch('/api/orders', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
+      if (!response.ok) throw new Error('Order refresh failed');
+      const data = await response.json();
+      if (data.demoMode || !Array.isArray(data.orders)) throw new Error('Unexpected order response');
+      if (controller.signal.aborted) return;
+      const latest = data.orders as Order[];
+      setOrders(latest);
+      setSelectedOrder((previous) =>
+        previous ? latest.find((order) => order.id === previous.id) ?? null : null
+      );
+      setOrderSyncError(false);
+    } catch {
+      if (!controller.signal.aborted) setOrderSyncError(true);
+    } finally {
+      if (orderRequest.current === controller) {
+        orderRequest.current = null;
+        setOrderSyncing(false);
+      }
+    }
+  }, [supabaseConnected]);
+
+  useEffect(() => {
+    if (!supabaseConnected) return;
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refreshOrders();
+    };
+    refreshWhenVisible();
+    const interval = window.setInterval(refreshWhenVisible, 15000);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    window.addEventListener('focus', refreshWhenVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+      window.removeEventListener('focus', refreshWhenVisible);
+      orderRequest.current?.abort();
+      orderRequest.current = null;
+    };
+  }, [supabaseConnected, refreshOrders]);
 
   // Form states for creating/editing product
   const [pNameFr, setPNameFr] = useState('');
@@ -121,6 +220,9 @@ export function AdminDashboardClient({
   const [newLookCode, setNewLookCode] = useState('LOOK 05');
   const [newLookFr, setNewLookFr] = useState('');
   const [newLookImg, setNewLookImg] = useState('/images/looks/black.webp');
+  const [newLookModelUrl, setNewLookModelUrl] = useState('');
+  const [newLookItems, setNewLookItems] = useState<Record<string, { x: number; y: number }>>({});
+  const [lookSaving, setLookSaving] = useState(false);
 
   const kpis = useMemo(() => {
     const deliveredSales = orders
@@ -135,7 +237,7 @@ export function AdminDashboardClient({
 
     const salesCount = new Map<string, { name: string; qty: number; revenue: number }>();
     orders
-      .filter((o) => o.status !== 'cancelled' && o.status !== 'returned')
+      .filter((o) => o.status === 'delivered')
       .forEach((o) => {
         (o.items ?? []).forEach((it) => {
           const key = it.product_sku;
@@ -197,6 +299,10 @@ export function AdminDashboardClient({
   };
 
   const handleOrderStatusChange = async (orderId: string, nextStatus: OrderStatus) => {
+    orderMutation.current = true;
+    orderRequest.current?.abort();
+    orderRequest.current = null;
+    setOrderSyncing(false);
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
@@ -209,46 +315,32 @@ export function AdminDashboardClient({
         return;
       }
 
-      // Mise à jour locale + règle de rétablissement/déduction de stock
-      setOrders((prev) =>
-        prev.map((o) => {
-          if (o.id !== orderId) return o;
-          let stockDeducted = o.stock_deducted;
-          if ((nextStatus === 'cancelled' || nextStatus === 'returned') && o.stock_deducted) {
-            stockDeducted = false;
-            // Rétablir le stock localement
-            setProducts((ps) =>
-              ps.map((p) => ({
-                ...p,
-                variants: (p.variants ?? []).map((v) => {
-                  const match = (o.items ?? []).find((it) => it.variant_id === v.id);
-                  return match ? { ...v, stock: v.stock + match.quantity } : v;
-                }),
-              }))
-            );
-          } else if (
-            ['confirmed', 'preparing', 'shipped', 'delivered'].includes(nextStatus) &&
-            !o.stock_deducted
-          ) {
-            stockDeducted = true;
-            setProducts((ps) =>
-              ps.map((p) => ({
-                ...p,
-                variants: (p.variants ?? []).map((v) => {
-                  const match = (o.items ?? []).find((it) => it.variant_id === v.id);
-                  return match ? { ...v, stock: Math.max(0, v.stock - match.quantity) } : v;
-                }),
-              }))
-            );
+      const saved = await res.json();
+      const previous = orders.find((order) => order.id === orderId);
+      if (previous) {
+        const updated = { ...previous, status: nextStatus,
+          stock_deducted: typeof saved.stock_deducted === 'boolean' ? saved.stock_deducted : previous.stock_deducted };
+        const direction = Number(previous.stock_deducted) - Number(updated.stock_deducted);
+        if (direction !== 0) {
+          const quantities = new Map<string, number>();
+          for (const item of previous.items ?? []) {
+            if (item.variant_id) quantities.set(item.variant_id, (quantities.get(item.variant_id) ?? 0) + item.quantity);
           }
-          const updated = { ...o, status: nextStatus, stock_deducted: stockDeducted };
-          if (selectedOrder?.id === orderId) setSelectedOrder(updated);
-          return updated;
-        })
-      );
+          setProducts((list) => list.map((product) => ({ ...product,
+            variants: (product.variants ?? []).map((variant) => ({ ...variant,
+              stock: variant.stock + direction * (quantities.get(variant.id) ?? 0),
+            })),
+          })));
+        }
+        setOrders((list) => list.map((order) => order.id === orderId ? updated : order));
+        setSelectedOrder((order) => order?.id === orderId ? updated : order);
+      }
       showToast(`Statut : ${STATUS_LABELS[locale][nextStatus]}`);
     } catch {
       showToast('Erreur réseau');
+    } finally {
+      orderMutation.current = false;
+      void refreshOrders();
     }
   };
 
@@ -256,6 +348,7 @@ export function AdminDashboardClient({
     const nextActive = !product.is_active;
     if (supabaseConnected) {
       const supabase = createClient();
+      if (!supabase) { showToast('Connexion indisponible'); return; }
       if (supabase) {
         const { error } = await supabase
           .from('products')
@@ -274,9 +367,11 @@ export function AdminDashboardClient({
   };
 
   const handleVariantStockChange = async (productId: string, variantId: string, newStock: number) => {
+    if (!Number.isFinite(newStock)) return false;
     const clamped = Math.max(0, Math.floor(newStock));
     if (supabaseConnected) {
       const supabase = createClient();
+      if (!supabase) { showToast('Connexion indisponible'); return false; }
       if (supabase) {
         const { error } = await supabase
           .from('product_variants')
@@ -284,7 +379,7 @@ export function AdminDashboardClient({
           .eq('id', variantId);
         if (error) {
           showToast(error.message);
-          return;
+          return false;
         }
       }
     }
@@ -300,6 +395,7 @@ export function AdminDashboardClient({
             }
       )
     );
+    return true;
   };
 
   const handleImageUpload = async (file: File, onUrl: (url: string) => void) => {
@@ -374,13 +470,18 @@ export function AdminDashboardClient({
         category_id: pCatId,
         category: categories.find((c) => c.id === pCatId),
         images: editingProduct.images?.length
-          ? editingProduct.images.map((im, i) => (i === 0 ? { ...im, url: pImgUrl } : im))
+          ? editingProduct.images.map((im, i, list) =>
+              (im.is_primary || (!list.some((image) => image.is_primary) && i === 0)) ? { ...im, url: pImgUrl } : im)
           : [],
       };
       if (supabaseConnected) {
         const supabase = createClient();
-        await supabase
-          ?.from('products')
+        if (!supabase) {
+          showToast('Connexion indisponible');
+          return;
+        }
+        const { error } = await supabase
+          .from('products')
           .update({
             name_fr: updated.name_fr,
             name_en: updated.name_en,
@@ -390,6 +491,27 @@ export function AdminDashboardClient({
             category_id: updated.category_id,
           })
           .eq('id', editingProduct.id);
+        if (error) {
+          showToast(error.message);
+          return;
+        }
+        const primary = editingProduct.images?.find((image) => image.is_primary) ?? editingProduct.images?.[0];
+        if (pImgUrl && pImgUrl !== primary?.url) {
+          const result = primary
+            ? await supabase.from('product_images').update({ url: pImgUrl }).eq('id', primary.id)
+            : await supabase.from('product_images').insert({
+                product_id: editingProduct.id, url: pImgUrl, is_primary: true, sort_order: 1,
+              }).select().single();
+          if (result.error) {
+            showToast('Produit modifié, image non enregistrée : ' + result.error.message);
+            router.refresh();
+            return;
+          }
+          if (!primary && result.data) updated.images = [result.data];
+          else updated.images = (editingProduct.images ?? []).map((image) =>
+            image.id === primary?.id ? { ...image, url: pImgUrl } : image
+          );
+        }
       }
       setProducts((prev) => prev.map((p) => (p.id === editingProduct.id ? updated : p)));
       setEditingProduct(null);
@@ -400,7 +522,12 @@ export function AdminDashboardClient({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      const stockNum = Math.max(0, Number(pStock) || 0);
+      if (!sizeList.length || new Set(sizeList).size !== sizeList.length ||
+          !Number.isInteger(Number(pStock)) || Number(pStock) < 0) {
+        showToast('Vérifiez les tailles et le stock.');
+        return;
+      }
+      const stockNum = Number(pStock);
       const now = new Date().toISOString();
       const created: Product = {
         id,
@@ -480,13 +607,13 @@ export function AdminDashboardClient({
             return;
           }
           created.id = inserted.id;
-          await supabase.from('product_images').insert({
+          const { data: savedImage, error: imageError } = await supabase.from('product_images').insert({
             product_id: inserted.id,
             url: pImgUrl,
             is_primary: true,
             sort_order: 1,
-          });
-          await supabase.from('product_variants').insert(
+          }).select().single();
+          const { data: savedVariants, error: variantError } = await supabase.from('product_variants').insert(
             (created.variants ?? []).map((v) => ({
               product_id: inserted.id,
               sku: v.sku,
@@ -495,7 +622,16 @@ export function AdminDashboardClient({
               color_hex: v.color_hex,
               stock: v.stock,
             }))
-          );
+          ).select();
+          created.images = savedImage ? [savedImage] : [];
+          created.variants = savedVariants ?? [];
+          if (imageError || variantError) {
+            setProducts((prev) => [{ ...created }, ...prev]);
+            setCreatingProduct(false);
+            showToast('Produit créé, enregistrement incomplet : ' + (imageError ?? variantError)?.message);
+            router.refresh();
+            return;
+          }
         }
       }
 
@@ -526,13 +662,14 @@ export function AdminDashboardClient({
     };
     if (supabaseConnected) {
       const supabase = createClient();
-      const { data, error } = await (supabase?.from('categories').insert({
+      if (!supabase) { showToast('Connexion indisponible'); return; }
+      const { data, error } = await supabase.from('categories').insert({
         slug: cat.slug,
         name_fr: cat.name_fr,
         name_en: cat.name_en,
         name_ar: cat.name_ar,
         sort_order: cat.sort_order,
-      }).select().single() ?? Promise.resolve({ data: null, error: null }));
+      }).select().single();
       if (error) {
         showToast(error.message);
         return;
@@ -584,29 +721,90 @@ export function AdminDashboardClient({
         },
       ],
     };
+    look.items = Object.entries(newLookItems).map(([productId, point], index) => ({
+      id: `li-${look.id}-${index}`, look_id: look.id, product_id: productId,
+      hotspot_x: point.x, hotspot_y: point.y, slot_label_fr: null, slot_label_en: null,
+      slot_label_ar: null, default_color: null, default_size: null, sort_order: index,
+      product: products.find((p) => p.id === productId),
+    }));
+    if (supabaseConnected) {
+      const supabase = createClient();
+      if (!supabase) { showToast('Connexion indisponible'); return; }
+      setLookSaving(true);
+      try {
+        const { data: saved, error } = await supabase.from('looks').insert({
+          slug: look.slug, code: look.code, name_fr: look.name_fr,
+          name_en: look.name_en, name_ar: look.name_ar, season_tag: look.season_tag,
+          render_mode: 'photo', is_active: true, sort_order: look.sort_order,
+        }).select().single();
+        if (error || !saved) { showToast(error?.message ?? 'Création impossible'); return; }
+        look.id = saved.id;
+        const mediaRows = [{
+          look_id: saved.id, mode: 'photo', media_url: newLookImg,
+          thumbnail_url: newLookImg, combination_key: 'default', sort_order: 1, is_primary: true,
+        }];
+        if (newLookModelUrl.trim()) mediaRows.push({
+          look_id: saved.id, mode: 'model_3d', media_url: newLookModelUrl.trim(),
+          thumbnail_url: newLookImg, combination_key: 'default', sort_order: 2, is_primary: false,
+        });
+        const { data: media, error: mediaError } = await supabase.from('look_media').insert(mediaRows).select();
+        look.media = media ?? [];
+        const rows = Object.entries(newLookItems).map(([productId, point], index) => ({
+          look_id: saved.id, product_id: productId, hotspot_x: point.x, hotspot_y: point.y, sort_order: index,
+        }));
+        let itemsError: { message: string } | null = null;
+        if (rows.length) {
+          const result = await supabase.from('look_items').insert(rows).select();
+          itemsError = result.error;
+          look.items = (result.data ?? []).map((item) => ({
+            ...item, product: products.find((p) => p.id === item.product_id),
+          }));
+        }
+        if (mediaError || itemsError) {
+          setLooks((prev) => [...prev, look]);
+          setNewLookFr('');
+          setNewLookItems({});
+          setNewLookModelUrl('');
+          showToast('Look créé, éléments non enregistrés : ' + (mediaError ?? itemsError)?.message);
+          return;
+        }
+      } catch {
+        showToast('Enregistrement interrompu. Actualisez avant de réessayer.');
+        return;
+      } finally {
+        setLookSaving(false);
+      }
+    }
     setLooks((prev) => [...prev, look]);
+    setNewLookItems({});
+    setNewLookModelUrl('');
     setNewLookFr('');
     setNewLookCode(`LOOK 0${looks.length + 2}`);
     showToast('Look ajouté');
   };
 
-  const handleShippingFeeChange = async (code: string, fee: number, threshold: number) => {
-    const cleanFee = Math.max(0, fee);
-    const cleanThr = Math.max(0, threshold);
+  const handleShippingFeeChange = async (
+    code: string, field: 'fee' | 'free_shipping_threshold', value: number | null
+  ) => {
+    if ((field === 'fee' && value === null) || (value !== null && (!Number.isFinite(value) || value < 0))) return false;
     if (supabaseConnected) {
       const supabase = createClient();
-      await supabase
-        ?.from('shipping_rates')
-        .update({ fee: cleanFee, free_shipping_threshold: cleanThr })
+      if (!supabase) { showToast('Connexion indisponible'); return false; }
+      const { error } = await supabase
+        .from('shipping_rates')
+        .update({ [field]: value })
         .eq('governorate_code', code);
+      if (error) { showToast(error.message); return false; }
     }
     setShippingRates((prev) =>
       prev.map((r) =>
         r.governorate_code === code
-          ? { ...r, fee: cleanFee, free_shipping_threshold: cleanThr }
+          ? { ...r, fee: field === 'fee' ? value ?? r.fee : r.fee,
+              free_shipping_threshold: field === 'free_shipping_threshold' ? value : r.free_shipping_threshold }
           : r
       )
     );
+    return true;
   };
 
   const navItems: { id: AdminTab; label: string; icon: React.ReactNode; badge?: number }[] = [
@@ -671,7 +869,7 @@ export function AdminDashboardClient({
             className="flex items-center gap-2 text-[13px] text-[#d9dfd5] hover:text-white py-1.5"
           >
             <Store className="w-4 h-4" />
-            <span>Voir la boutique</span>
+            <span>{labels.store}</span>
           </Link>
           <button
             type="button"
@@ -815,6 +1013,22 @@ export function AdminDashboardClient({
         {/* ORDERS */}
         {tab === 'orders' && (
           <div className="space-y-4">
+            {supabaseConnected && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p role="status" className={orderSyncError ? 'text-[12px] text-red-700' : 'text-[12px] text-[#62685e]'}>
+                  {orderSyncError ? syncLabels.error : syncLabels.automatic}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void refreshOrders()}
+                  disabled={orderSyncing}
+                  className="inline-flex items-center gap-2 rounded-full border border-[#d7d5cc] bg-white px-4 py-2 text-[13px] font-semibold disabled:opacity-60"
+                >
+                  <RefreshCw className={`w-4 h-4 ${orderSyncing ? 'animate-spin' : ''}`} />
+                  {syncLabels.refresh}
+                </button>
+              </div>
+            )}
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1 max-w-md">
                 <Search className="w-4 h-4 text-[#71766d] absolute top-1/2 -translate-y-1/2 start-3.5" />
@@ -845,11 +1059,11 @@ export function AdminDashboardClient({
                 <thead className="bg-[#efebe3] text-[#405747] text-[11px] uppercase tracking-[1px]">
                   <tr>
                     <th className="py-3 px-4 text-start">N°</th>
-                    <th className="py-3 px-4 text-start">Client</th>
-                    <th className="py-3 px-4 text-start">Gouvernorat</th>
-                    <th className="py-3 px-4 text-start">Total</th>
-                    <th className="py-3 px-4 text-start">Statut</th>
-                    <th className="py-3 px-4 text-end">Détails</th>
+                    <th className="py-3 px-4 text-start">{labels.client}</th>
+                    <th className="py-3 px-4 text-start">{labels.governorate}</th>
+                    <th className="py-3 px-4 text-start">{labels.total}</th>
+                    <th className="py-3 px-4 text-start">{labels.status}</th>
+                    <th className="py-3 px-4 text-end">{labels.details}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#dedbd3]">
@@ -987,14 +1201,10 @@ export function AdminDashboardClient({
                         >
                           <span className="font-bold">{v.size}</span>
                           <span className="text-[#71766d]">{v.color}</span>
-                          <input
-                            type="number"
-                            min={0}
+                          <NumberEditor
                             value={v.stock}
-                            onChange={(e) =>
-                              handleVariantStockChange(p.id, v.id, Number(e.target.value))
-                            }
-                            aria-label={`Stock ${v.sku}`}
+                            onSave={(value) => handleVariantStockChange(p.id, v.id, value ?? 0)}
+                            label={`Stock ${v.sku}`}
                             className="w-12 rounded border border-[#d7d5cc] px-1.5 py-0.5 text-center font-bold text-[#242822]"
                           />
                         </div>
@@ -1112,7 +1322,7 @@ export function AdminDashboardClient({
               />
               <input
                 required
-                placeholder="Nom du look"
+                placeholder={labels.lookName}
                 value={newLookFr}
                 onChange={(e) => setNewLookFr(e.target.value)}
                 className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3.5 py-2.5 text-[13px]"
@@ -1121,6 +1331,13 @@ export function AdminDashboardClient({
                 placeholder="URL image"
                 value={newLookImg}
                 onChange={(e) => setNewLookImg(e.target.value)}
+                className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3.5 py-2.5 text-[13px]"
+              />
+              <input
+                type="url"
+                placeholder="URL modèle 3D (.glb / .gltf)"
+                value={newLookModelUrl}
+                onChange={(e) => setNewLookModelUrl(e.target.value)}
                 className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3.5 py-2.5 text-[13px]"
               />
               <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#263a30] cursor-pointer">
@@ -1136,8 +1353,44 @@ export function AdminDashboardClient({
                   }}
                 />
               </label>
+              <fieldset className="space-y-2">
+                <legend className="text-[13px] font-semibold">{labels.lookItems}</legend>
+                {products.filter((p) => p.is_active).map((p) => (
+                  <div key={p.id} className="text-[12px]">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={Boolean(newLookItems[p.id])}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setNewLookItems((prev) => {
+                            const next = { ...prev };
+                            if (checked) next[p.id] = { x: 50, y: 50 };
+                            else delete next[p.id];
+                            return next;
+                          });
+                        }} />
+                      {p.name_fr}
+                    </label>
+                    {newLookItems[p.id] && (
+                      <div className="flex gap-2 mt-1">
+                        {(['x', 'y'] as const).map((axis) => (
+                          <label key={axis} className="flex items-center gap-1">
+                            {axis.toUpperCase()} %
+                            <input type="number" min={0} max={100} required value={newLookItems[p.id][axis]}
+                              className="w-16 border rounded px-1"
+                              onChange={(e) => {
+                                const value = Math.min(100, Math.max(0, Number(e.target.value)));
+                                setNewLookItems((prev) => ({ ...prev, [p.id]: { ...prev[p.id], [axis]: value } }));
+                              }} />
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </fieldset>
               <button
                 type="submit"
+                disabled={lookSaving}
                 className="w-full rounded-full bg-[#263a30] text-white py-2.5 text-[13px] font-semibold"
               >
                 {t.admin.save}
@@ -1152,11 +1405,11 @@ export function AdminDashboardClient({
             <table className="w-full text-[13px] min-w-[600px]">
               <thead className="bg-[#efebe3] text-[#405747] text-[11px] uppercase tracking-[1px]">
                 <tr>
-                  <th className="py-3 px-4 text-start">Gouvernorat</th>
+                  <th className="py-3 px-4 text-start">{labels.governorate}</th>
                   <th className="py-3 px-4 text-start">Code</th>
-                  <th className="py-3 px-4 text-start">Frais (TND)</th>
-                  <th className="py-3 px-4 text-start">Gratuit dès (TND)</th>
-                  <th className="py-3 px-4 text-start">Délai (jours)</th>
+                  <th className="py-3 px-4 text-start">{labels.fees}</th>
+                  <th className="py-3 px-4 text-start">{labels.free}</th>
+                  <th className="py-3 px-4 text-start">{labels.delay}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#dedbd3]">
@@ -1167,34 +1420,21 @@ export function AdminDashboardClient({
                     </td>
                     <td className="py-2.5 px-4 text-[#62685e]">{rate.governorate_code}</td>
                     <td className="py-2.5 px-4">
-                      <input
-                        type="number"
-                        step="0.5"
-                        min={0}
+                      <NumberEditor
+                        step={0.5}
                         value={rate.fee}
-                        onChange={(e) =>
-                          handleShippingFeeChange(
-                            rate.governorate_code,
-                            Number(e.target.value),
-                            rate.free_shipping_threshold ?? 0
-                          )
-                        }
+                        label={`Frais ${rate.governorate_fr}`}
+                        onSave={(value) => handleShippingFeeChange(rate.governorate_code, 'fee', value)}
                         className="w-20 rounded-lg border border-[#d3d1c7] bg-white px-2.5 py-1 font-semibold"
                       />
                     </td>
                     <td className="py-2.5 px-4">
-                      <input
-                        type="number"
-                        step="10"
-                        min={0}
-                        value={rate.free_shipping_threshold ?? 0}
-                        onChange={(e) =>
-                          handleShippingFeeChange(
-                            rate.governorate_code,
-                            rate.fee,
-                            Number(e.target.value)
-                          )
-                        }
+                      <NumberEditor
+                        step={10}
+                        nullable
+                        value={rate.free_shipping_threshold}
+                        label={`Gratuit dès ${rate.governorate_fr}`}
+                        onSave={(value) => handleShippingFeeChange(rate.governorate_code, 'free_shipping_threshold', value)}
                         className="w-24 rounded-lg border border-[#d3d1c7] bg-white px-2.5 py-1"
                       />
                     </td>
@@ -1235,6 +1475,8 @@ export function AdminDashboardClient({
               </button>
             </div>
             <div className="text-[13px] rounded-xl bg-[#f4f1ea] p-3.5 space-y-1">
+              <p><strong>{syncLabels.date}:</strong> {new Date(selectedOrder.created_at).toLocaleString(locale, { timeZone: 'Africa/Tunis' })}</p>
+              <p><strong>{STATUS_LABELS[locale][selectedOrder.status]}</strong> · {syncLabels.payment}</p>
               <p><strong>Adresse:</strong> {selectedOrder.governorate_name}, {selectedOrder.city} — {selectedOrder.address}</p>
               {selectedOrder.note && <p><strong>Note:</strong> {selectedOrder.note}</p>}
             </div>
@@ -1243,6 +1485,7 @@ export function AdminDashboardClient({
                 <li key={it.id} className="py-2.5 flex justify-between text-[13px]">
                   <span>
                     <strong>{it.product_name_fr}</strong> ({it.size}/{it.color}) × {it.quantity}
+                    <span className="block text-[11px] text-[#62685e]">{it.product_sku} · {formatTND(it.unit_price)}</span>
                   </span>
                   <span className="font-semibold">{formatTND(it.line_total)}</span>
                 </li>
@@ -1267,7 +1510,11 @@ export function AdminDashboardClient({
           }}
         >
           <form
-            onSubmit={handleSaveProduct}
+            onSubmit={(e) => {
+              void handleSaveProduct(e).catch(() => {
+                showToast('Enregistrement interrompu. Actualisez avant de réessayer.');
+              });
+            }}
             onClick={(e) => e.stopPropagation()}
             className="w-full max-w-lg rounded-3xl bg-[#faf9f6] p-6 space-y-3.5 max-h-[90vh] overflow-y-auto shadow-2xl"
           >

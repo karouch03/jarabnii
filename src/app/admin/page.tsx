@@ -1,7 +1,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { requireAdmin } from '@/lib/supabase/auth-admin';
 import {
   getCategories,
   getDemoOrDbOrders,
@@ -18,12 +18,11 @@ export default async function AdminPage() {
   let userEmail: string | null = null;
 
   if (supabaseConnected) {
-    const supabase = await createServerSupabaseClient();
-    const { data } = (await supabase?.auth.getUser()) ?? { data: { user: null } };
-    if (!data.user) {
+    const auth = await requireAdmin();
+    if (!auth.ok) {
       redirect('/admin/login');
     }
-    userEmail = data.user.email ?? null;
+    userEmail = auth.user.email ?? null;
   }
 
   const [products, categories, looks, orders, shippingRates] = await Promise.all([

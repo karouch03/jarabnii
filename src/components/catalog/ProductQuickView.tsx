@@ -74,7 +74,7 @@ export function ProductQuickView({
 
   const handleAdd = () => {
     if (!product || !activeVariant || activeVariant.stock <= 0) return;
-    addItem(
+    const added = addItem(
       {
         productId: product.id,
         slug: product.slug,
@@ -93,8 +93,12 @@ export function ProductQuickView({
       },
       false
     );
-    showToast(t.cart.addedToast);
-    onClose();
+    if (added) {
+      showToast(t.cart.addedToast);
+      onClose();
+    } else {
+      showToast(t.product.outOfStock);
+    }
   };
 
   return (

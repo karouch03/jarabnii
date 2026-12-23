@@ -43,7 +43,7 @@ export function ProductCard({
 
         <div className="absolute top-3 start-3 flex items-center gap-1.5 pointer-events-none">
           <span className="bg-[#faf9f6] text-[#242822] rounded-full px-2.5 py-1 text-[10px] font-bold tracking-[0.8px] shadow-sm">
-            JARBNII
+            JR
           </span>
           {hasPromo && (
             <span className="bg-[#263a30] text-[#f6f4e9] rounded-full px-2.5 py-1 text-[10px] font-bold tracking-[0.8px]">

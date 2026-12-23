@@ -35,11 +35,13 @@ export async function getCategories(includeInactive = false): Promise<Category[]
           .order('sort_order', { ascending: true });
         if (!includeInactive) query = query.eq('is_active', true);
         const { data, error } = await query;
-        if (!error && data && data.length > 0) return data as Category[];
+        if (error) throw error;
+        if (data) return data as Category[];
       }
     } catch {
-      // Fallback to seed data cleanly
+      throw new Error('Impossible de charger les catégories.');
     }
+    throw new Error('Connexion au catalogue indisponible.');
   }
   return includeInactive
     ? SEED_CATEGORIES
@@ -58,7 +60,8 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
           .order('created_at', { ascending: false });
         if (!includeInactive) query = query.eq('is_active', true);
         const { data, error } = await query;
-        if (!error && data && data.length > 0) {
+        if (error) throw error;
+        if (data) {
           return (data as Product[]).map((p) => ({
             ...p,
             images: (p.images ?? []).slice().sort((a, b) => a.sort_order - b.sort_order),
@@ -67,8 +70,9 @@ export async function getProducts(includeInactive = false): Promise<Product[]> {
         }
       }
     } catch {
-      // Fallback to seed data cleanly
+      throw new Error('Impossible de charger les produits.');
     }
+    throw new Error('Connexion au catalogue indisponible.');
   }
   return includeInactive
     ? SEED_PRODUCTS
@@ -91,14 +95,16 @@ export async function getLooks(includeInactive = false): Promise<Look[]> {
           .order('sort_order', { ascending: true });
         if (!includeInactive) query = query.eq('is_active', true);
         const { data, error } = await query;
-        if (!error && data && data.length > 0) {
+        if (error) throw error;
+        if (data) {
           const allProducts = await getProducts(includeInactive);
           return (data as Look[]).map((l) => hydrateLook(l, allProducts));
         }
       }
     } catch {
-      // Fallback to seed data
+      throw new Error('Impossible de charger les looks.');
     }
+    throw new Error('Connexion au catalogue indisponible.');
   }
   return (includeInactive ? SEED_LOOKS : SEED_LOOKS.filter((l) => l.is_active)).map((l) =>
     hydrateLook(l, SEED_PRODUCTS)
@@ -116,11 +122,13 @@ export async function getShippingRates(includeInactive = false): Promise<Shippin
           .order('governorate_fr', { ascending: true });
         if (!includeInactive) query = query.eq('is_active', true);
         const { data, error } = await query;
-        if (!error && data && data.length > 0) return data as ShippingRate[];
+        if (error) throw error;
+        if (data) return data as ShippingRate[];
       }
     } catch {
-      // Fallback to seed
+      throw new Error('Impossible de charger les tarifs de livraison.');
     }
+    throw new Error('Connexion au catalogue indisponible.');
   }
   return includeInactive
     ? SEED_SHIPPING_RATES
@@ -139,8 +147,9 @@ export async function getDemoOrDbOrders(): Promise<Order[]> {
         if (!error && data) return data as Order[];
       }
     } catch {
-      // Fallback to demo orders
+      // A configured store must never display sample orders as real orders.
     }
+    return [];
   }
   return SEED_DEMO_ORDERS;
 }

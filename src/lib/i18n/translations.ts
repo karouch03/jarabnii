@@ -33,14 +33,14 @@ export const STATUS_LABELS: Record<Locale, Record<OrderStatus, string>> = {
 export const translations = {
   fr: {
     meta: {
-      title: 'Jarbnii — Boutique de mode en Tunisie',
+      title: 'JR — Boutique de mode en Tunisie',
       description:
-        'Mode minimaliste, chaussures et accessoires en Tunisie. Composez votre style avec Jarbnii Look. Paiement à la livraison en TND.',
+        'Mode minimaliste, chaussures et accessoires en Tunisie. Composez votre style avec JR Look. Paiement à la livraison en TND.',
     },
     notice: 'LIVRAISON EN TUNISIE  ·  PAIEMENT À LA LIVRAISON',
     nav: {
       shop: 'Boutique',
-      looks: 'Jarbnii Look',
+      looks: 'JR Look',
       about: 'À propos',
       admin: 'Admin',
       cart: 'Panier',
@@ -56,7 +56,7 @@ export const translations = {
         'Composez votre style. Découvrez des silhouettes à explorer et des pièces à porter ensemble.',
       discover: 'Découvrir la boutique',
       explore: 'Explorer les looks',
-      lookLabel: 'JARBNII LOOK',
+      lookLabel: 'JR LOOK',
       lookDesc: 'Sélectionnez une pièce ou ajoutez le look complet.',
       lookTotal: 'Total du look',
       addLook: 'Ajouter le look',
@@ -65,7 +65,7 @@ export const translations = {
       openStudio: 'Ouvrir le studio Look',
     },
     home: {
-      essentialsEyebrow: 'SÉLECTION JARBNII',
+      essentialsEyebrow: 'SÉLECTION JR',
       essentialsTitle: 'Les essentiels',
       essentialsDesc: 'Vêtements, chaussures et accessoires.',
       newEyebrow: 'NOUVEAUTÉS',
@@ -77,10 +77,10 @@ export const translations = {
       popularEyebrow: 'TENDANCES',
       popularTitle: 'Produits populaires',
       popularDesc: 'Les pièces les plus commandées cette saison.',
-      aboutEyebrow: 'JARBNII / STUDIO',
+      aboutEyebrow: 'JR / STUDIO',
       aboutTitle: 'À propos',
       aboutDesc:
-        'Jarbnii est une boutique de mode en ligne conçue pour la Tunisie. Des coupes sobres, des matières choisies et une livraison partout dans les 24 gouvernorats avec paiement à la réception.',
+        'JR est une boutique de mode en ligne conçue pour la Tunisie. Des coupes sobres, des matières choisies et une livraison partout dans les 24 gouvernorats avec paiement à la réception.',
       aboutCta: 'En savoir plus',
       trust: {
         codTitle: 'Paiement à la livraison',
@@ -99,7 +99,7 @@ export const translations = {
     },
     lookStudio: {
       eyebrow: 'EXPÉRIENCE SIGNATURE',
-      title: 'Jarbnii Look',
+      title: 'JR Look',
       subtitle:
         'Explorez des silhouettes complètes, cliquez sur les points interactifs pour choisir vos tailles et couleurs, puis ajoutez une pièce ou le look entier au panier.',
       selectColor: 'Couleur',
@@ -124,7 +124,7 @@ export const translations = {
       hotspotHint: 'Cliquez sur un point + sur la silhouette',
     },
     catalog: {
-      eyebrow: 'CATALOGUE JARBNII',
+      eyebrow: 'CATALOGUE JR',
       title: 'Boutique',
       subtitle: 'Découvrez toutes nos pièces vêtements, chaussures et accessoires.',
       searchPlaceholder: 'Rechercher un produit, une référence…',
@@ -170,7 +170,7 @@ export const translations = {
       codNotice: 'Paiement à la livraison en espèces (TND).',
       deliveryNotice: 'Livraison en Tunisie : 24 à 72h ouvrables.',
       similarTitle: 'Vous aimerez aussi',
-      similarDesc: 'Pièces complémentaires sélectionnées par Jarbnii.',
+      similarDesc: 'Pièces complémentaires sélectionnées par JR.',
       sizeGuide: 'Tailles standard coupe moderne.',
     },
     cart: {
@@ -242,10 +242,10 @@ export const translations = {
       },
     },
     aboutPage: {
-      eyebrow: 'JARBNII / TUNISIE',
+      eyebrow: 'JR / TUNISIE',
       title: 'Une mode sobre, pensée pour être portée ensemble.',
       intro:
-        'Jarbnii rassemble des vêtements, chaussures et accessoires au vestiaire minimaliste. Notre module Jarbnii Look vous aide à visualiser des tenues équilibrées avant de commander.',
+        'JR rassemble des vêtements, chaussures et accessoires au vestiaire minimaliste. Notre module JR Look vous aide à visualiser des tenues équilibrées avant de commander.',
       deliveryTitle: 'Livraison en Tunisie',
       deliveryDesc:
         'Nous livrons dans les 24 gouvernorats tunisiens. Les tarifs varient selon la zone (entre 7 TND et 9 TND en standard) avec livraison offerte dès 250 TND d’achat selon le gouvernorat.',
@@ -270,12 +270,12 @@ export const translations = {
       privacy: 'Paiement à la livraison (TND)',
       contactTitle: 'Contact',
       location: 'Tunis, Tunisie',
-      rights: '© 2027 Jarbnii. Tous droits réservés.',
+      rights: '© 2027 JR. Tous droits réservés.',
       currencyNote: 'Prix affichés en TND · Livraison Tunisie uniquement',
     },
     admin: {
       title: 'Espace Administrateur',
-      subtitle: 'Gestion Jarbnii — catalogue, looks, commandes et livraison.',
+      subtitle: 'Gestion JR — catalogue, looks, commandes et livraison.',
       loginTitle: 'Connexion administrateur',
       loginSubtitle: 'Accès réservé à l’équipe autorisée via Supabase Auth.',
       email: 'Adresse e-mail',
@@ -289,7 +289,7 @@ export const translations = {
         overview: 'Vue d’ensemble',
         products: 'Produits',
         categories: 'Catégories',
-        looks: 'Jarbnii Look',
+        looks: 'JR Look',
         orders: 'Commandes',
         shipping: 'Livraison',
       },
@@ -322,14 +322,14 @@ export const translations = {
   },
   en: {
     meta: {
-      title: 'Jarbnii — Online Fashion Boutique in Tunisia',
+      title: 'JR — Online Fashion Boutique in Tunisia',
       description:
-        'Minimalist clothing, shoes, and accessories in Tunisia. Build your outfit with Jarbnii Look. Cash on delivery in TND.',
+        'Minimalist clothing, shoes, and accessories in Tunisia. Build your outfit with JR Look. Cash on delivery in TND.',
     },
     notice: 'DELIVERY IN TUNISIA  ·  CASH ON DELIVERY',
     nav: {
       shop: 'Shop',
-      looks: 'Jarbnii Look',
+      looks: 'JR Look',
       about: 'About',
       admin: 'Admin',
       cart: 'Cart',
@@ -345,7 +345,7 @@ export const translations = {
         'Create your style. Explore curated outfits and pieces designed to be worn together.',
       discover: 'Discover the shop',
       explore: 'Explore the looks',
-      lookLabel: 'JARBNII LOOK',
+      lookLabel: 'JR LOOK',
       lookDesc: 'Select a piece or add the complete look.',
       lookTotal: 'Look total',
       addLook: 'Add the look',
@@ -354,7 +354,7 @@ export const translations = {
       openStudio: 'Open Look Studio',
     },
     home: {
-      essentialsEyebrow: 'JARBNII SELECTION',
+      essentialsEyebrow: 'JR SELECTION',
       essentialsTitle: 'The essentials',
       essentialsDesc: 'Clothing, shoes and accessories.',
       newEyebrow: 'NEW ARRIVALS',
@@ -366,10 +366,10 @@ export const translations = {
       popularEyebrow: 'TRENDING',
       popularTitle: 'Popular pieces',
       popularDesc: 'The most ordered items this season.',
-      aboutEyebrow: 'JARBNII / STUDIO',
+      aboutEyebrow: 'JR / STUDIO',
       aboutTitle: 'About',
       aboutDesc:
-        'Jarbnii is an online fashion boutique built for Tunisia. Clean silhouettes, selected fabrics, and delivery across all 24 governorates with cash on delivery.',
+        'JR is an online fashion boutique built for Tunisia. Clean silhouettes, selected fabrics, and delivery across all 24 governorates with cash on delivery.',
       aboutCta: 'Learn more',
       trust: {
         codTitle: 'Cash on delivery',
@@ -388,7 +388,7 @@ export const translations = {
     },
     lookStudio: {
       eyebrow: 'SIGNATURE EXPERIENCE',
-      title: 'Jarbnii Look',
+      title: 'JR Look',
       subtitle:
         'Explore complete outfits, tap interactive hotspots to choose sizes and colors, then add one piece or the full look to your cart.',
       selectColor: 'Color',
@@ -413,7 +413,7 @@ export const translations = {
       hotspotHint: 'Tap a + hotspot on the outfit',
     },
     catalog: {
-      eyebrow: 'JARBNII CATALOG',
+      eyebrow: 'JR CATALOG',
       title: 'Shop',
       subtitle: 'Browse all clothing, shoes, and accessories.',
       searchPlaceholder: 'Search a product or SKU…',
@@ -459,7 +459,7 @@ export const translations = {
       codNotice: 'Cash on delivery only (TND).',
       deliveryNotice: 'Tunisia delivery: 24–72 business hours.',
       similarTitle: 'You may also like',
-      similarDesc: 'Complementary pieces curated by Jarbnii.',
+      similarDesc: 'Complementary pieces curated by JR.',
       sizeGuide: 'Standard modern relaxed fit.',
     },
     cart: {
@@ -531,10 +531,10 @@ export const translations = {
       },
     },
     aboutPage: {
-      eyebrow: 'JARBNII / TUNISIA',
+      eyebrow: 'JR / TUNISIA',
       title: 'Minimalist fashion, designed to be worn together.',
       intro:
-        'Jarbnii brings together clothing, shoes, and accessories in a clean editorial wardrobe. Our Jarbnii Look module helps you visualize balanced outfits before ordering.',
+        'JR brings together clothing, shoes, and accessories in a clean editorial wardrobe. Our JR Look module helps you visualize balanced outfits before ordering.',
       deliveryTitle: 'Delivery in Tunisia',
       deliveryDesc:
         'We ship to all 24 Tunisian governorates. Standard rates range from 7 TND to 9 TND, with free delivery over 250 TND depending on the governorate.',
@@ -559,12 +559,12 @@ export const translations = {
       privacy: 'Cash on delivery (TND)',
       contactTitle: 'Contact',
       location: 'Tunis, Tunisia',
-      rights: '© 2027 Jarbnii. All rights reserved.',
+      rights: '© 2027 JR. All rights reserved.',
       currencyNote: 'Prices in TND · Tunisia delivery only',
     },
     admin: {
       title: 'Admin Dashboard',
-      subtitle: 'Jarbnii management — catalog, looks, orders, and shipping.',
+      subtitle: 'JR management — catalog, looks, orders, and shipping.',
       loginTitle: 'Admin sign in',
       loginSubtitle: 'Restricted to authorized team members via Supabase Auth.',
       email: 'Email address',
@@ -578,7 +578,7 @@ export const translations = {
         overview: 'Overview',
         products: 'Products',
         categories: 'Categories',
-        looks: 'Jarbnii Look',
+        looks: 'JR Look',
         orders: 'Orders',
         shipping: 'Shipping',
       },
@@ -611,14 +611,14 @@ export const translations = {
   },
   ar: {
     meta: {
-      title: 'جربني — متجر أزياء على الإنترنت في تونس',
+      title: 'JR — متجر أزياء على الإنترنت في تونس',
       description:
-        'ملابس وأحذية وإكسسوارات بتصميم عصري بسيط في تونس. نسّق إطلالتك مع إطلالة جربني. الدفع عند الاستلام بالدينار التونسي.',
+        'ملابس وأحذية وإكسسوارات بتصميم عصري بسيط في تونس. نسّق إطلالتك مع إطلالة JR. الدفع عند الاستلام بالدينار التونسي.',
     },
     notice: 'التوصيل في تونس  ·  الدفع عند الاستلام',
     nav: {
       shop: 'المتجر',
-      looks: 'إطلالة جربني',
+      looks: 'إطلالة JR',
       about: 'من نحن',
       admin: 'الإدارة',
       cart: 'السلة',
@@ -633,7 +633,7 @@ export const translations = {
       subtitle: 'نسّق أسلوبك واكتشف إطلالات متكاملة وقطعاً صُمّمت لتُرتدى معاً.',
       discover: 'اكتشف المتجر',
       explore: 'تصفح الإطلالات',
-      lookLabel: 'إطلالة جربني',
+      lookLabel: 'إطلالة JR',
       lookDesc: 'اختر قطعة أو أضف الإطلالة كاملة إلى السلة.',
       lookTotal: 'مجموع الإطلالة',
       addLook: 'أضف الإطلالة',
@@ -642,7 +642,7 @@ export const translations = {
       openStudio: 'افتح استوديو الإطلالات',
     },
     home: {
-      essentialsEyebrow: 'اختيارات جربني',
+      essentialsEyebrow: 'اختيارات JR',
       essentialsTitle: 'القطع الأساسية',
       essentialsDesc: 'ملابس وأحذية وإكسسوارات.',
       newEyebrow: 'وصل حديثاً',
@@ -654,10 +654,10 @@ export const translations = {
       popularEyebrow: 'الأكثر طلباً',
       popularTitle: 'المنتجات الرائجة',
       popularDesc: 'القطع الأكثر مبيعاً هذا الموسم.',
-      aboutEyebrow: 'جربني / استوديو',
+      aboutEyebrow: 'JR / استوديو',
       aboutTitle: 'من نحن',
       aboutDesc:
-        'جربني متجر أزياء على الإنترنت مخصص للسوق التونسية. تصاميم هادئة وخامات مختارة وتوصيل إلى جميع الولايات الـ24 مع الدفع عند الاستلام.',
+        'JR متجر أزياء على الإنترنت مخصص للسوق التونسية. تصاميم هادئة وخامات مختارة وتوصيل إلى جميع الولايات الـ24 مع الدفع عند الاستلام.',
       aboutCta: 'اعرف المزيد',
       trust: {
         codTitle: 'الدفع عند الاستلام',
@@ -676,7 +676,7 @@ export const translations = {
     },
     lookStudio: {
       eyebrow: 'التجربة المميزة',
-      title: 'إطلالة جربني',
+      title: 'إطلالة JR',
       subtitle:
         'استكشف إطلالات كاملة، اضغط على النقاط التفاعلية لاختيار المقاس واللون، ثم أضف قطعة واحدة أو الإطلالة كاملة للسلة.',
       selectColor: 'اللون',
@@ -701,7 +701,7 @@ export const translations = {
       hotspotHint: 'اضغط على نقطة + فوق الإطلالة',
     },
     catalog: {
-      eyebrow: 'كتالوج جربني',
+      eyebrow: 'كتالوج JR',
       title: 'المتجر',
       subtitle: 'اكتشف جميع الملابس والأحذية والإكسسوارات.',
       searchPlaceholder: 'ابحث عن منتج أو رمز مرجعي…',
@@ -747,7 +747,7 @@ export const translations = {
       codNotice: 'الدفع عند الاستلام نقداً (TND).',
       deliveryNotice: 'التوصيل في تونس: 24 إلى 72 ساعة عمل.',
       similarTitle: 'قد يعجبك أيضاً',
-      similarDesc: 'قطع متناسقة مختارة من جربني.',
+      similarDesc: 'قطع متناسقة مختارة من JR.',
       sizeGuide: 'قصّة عصرية قياسية.',
     },
     cart: {
@@ -819,10 +819,10 @@ export const translations = {
       },
     },
     aboutPage: {
-      eyebrow: 'جربني / تونس',
+      eyebrow: 'JR / تونس',
       title: 'أزياء بسيطة وعصرية، صُمّمت لتُرتدى معاً.',
       intro:
-        'يجمع جربني بين الملابس والأحذية والإكسسوارات بروح تحريرية هادئة. تساعدك تجربة إطلالة جربني على تنسيق القطع قبل الطلب.',
+        'يجمع JR بين الملابس والأحذية والإكسسوارات بروح تحريرية هادئة. تساعدك تجربة إطلالة JR على تنسيق القطع قبل الطلب.',
       deliveryTitle: 'التوصيل في تونس',
       deliveryDesc:
         'نوصل إلى جميع الولايات التونسية الـ24. تتراوح الرسوم بين 7 و9 دينار تونسي، مع توصيل مجاني ابتداءً من 250 دينار حسب الولاية.',
@@ -847,12 +847,12 @@ export const translations = {
       privacy: 'الدفع عند الاستلام (TND)',
       contactTitle: 'تواصل معنا',
       location: 'تونس، الجمهورية التونسية',
-      rights: '© 2027 جربني. جميع الحقوق محفوظة.',
+      rights: '© 2027 JR. جميع الحقوق محفوظة.',
       currencyNote: 'الأسعار بالدينار التونسي · التوصيل في تونس فقط',
     },
     admin: {
       title: 'لوحة الإدارة',
-      subtitle: 'إدارة جربني — الكتالوج، الإطلالات، الطلبات والتوصيل.',
+      subtitle: 'إدارة JR — الكتالوج، الإطلالات، الطلبات والتوصيل.',
       loginTitle: 'دخول المسؤول',
       loginSubtitle: 'الوصول مخصص للفريق المصرّح له عبر Supabase Auth.',
       email: 'البريد الإلكتروني',
@@ -866,7 +866,7 @@ export const translations = {
         overview: 'نظرة عامة',
         products: 'المنتجات',
         categories: 'الفئات',
-        looks: 'إطلالة جربني',
+        looks: 'إطلالة JR',
         orders: 'الطلبات',
         shipping: 'التوصيل',
       },

@@ -1,5 +1,13 @@
 # Jarbnii — Boutique E-commerce sur mesure (Tunisie)
 
+## Coordonnées et mise à jour du stock
+
+Renseignez les variables publiques `NEXT_PUBLIC_STORE_PHONE`, `NEXT_PUBLIC_STORE_EMAIL` et `NEXT_PUBLIC_STORE_INSTAGRAM` avec les coordonnées validées par le propriétaire. Les coordonnées absentes ne sont pas affichées.
+
+La migration `supabase/migrations/20261223000001_stock_quantities.sql` met à jour le calcul du stock lors du changement de statut. Vérifiez la version de la fonction déployée et appliquez cette migration dans Supabase après validation. Elle n'est pas exécutée par le build Next.js.
+
+La page `/confidentialite` décrit les données utilisées par le formulaire et le navigateur. Le propriétaire doit valider et compléter cette information avant publication.
+
 Boutique de mode minimaliste pour le marché tunisien (vêtements, chaussures, accessoires), développée avec **Next.js (App Router)**, **TypeScript**, **Tailwind CSS**, **Motion** et **Supabase** (PostgreSQL, Storage, Auth).
 
 - **Paiement à la livraison uniquement (COD)** — aucun paiement en ligne.
@@ -68,7 +76,7 @@ Dans le **SQL Editor** de Supabase, exécutez dans l'ordre :
    - Puis dans SQL Editor, liez-le dans `admin_profiles` :
      ```sql
      insert into public.admin_profiles (user_id, email, full_name, role)
-     values ('UUID-UTILISATEUR-AUTH', 'admin@jarbnii.tn', 'Propriétaire Jarbnii', 'owner');
+     values ('2d80a9cb-6f00-4c51-b543-414c4b53f943', 'admin@jarbnii.tn', 'Propriétaire Jarbnii', 'owner');
      ```
 
 ---

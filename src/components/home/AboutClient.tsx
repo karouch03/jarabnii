@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Banknote, Clock, Instagram, Mail, Phone, RefreshCw, Truck } from 'lucide-react';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { storeContact } from '@/lib/store-contact';
 
 export function AboutClient() {
   const { t } = useLanguage();
@@ -72,18 +73,18 @@ export function AboutClient() {
             <p className="text-[15px] text-[#50574d] leading-relaxed mt-2">{t.aboutPage.contactDesc}</p>
           </div>
           <div className="space-y-3 text-[14px] text-[#242822]">
-            <div className="flex items-center gap-3">
+            {storeContact.phone && <div className="flex items-center gap-3">
               <Phone className="w-4 h-4 text-[#263a30]" />
-              <span dir="ltr">+216 55 000 000</span>
-            </div>
-            <div className="flex items-center gap-3">
+              <a dir="ltr" href={`tel:${storeContact.phone.replace(/[^+\d]/g, '')}`}>{storeContact.phone}</a>
+            </div>}
+            {storeContact.email && <div className="flex items-center gap-3">
               <Mail className="w-4 h-4 text-[#263a30]" />
-              <span>contact@jarbnii.tn</span>
-            </div>
-            <div className="flex items-center gap-3">
+              <a href={`mailto:${storeContact.email}`}>{storeContact.email}</a>
+            </div>}
+            {storeContact.instagram && <div className="flex items-center gap-3">
               <Instagram className="w-4 h-4 text-[#263a30]" />
-              <span>@jarbnii.tn</span>
-            </div>
+              <span>{storeContact.instagram}</span>
+            </div>}
             <div className="flex items-center gap-3 text-[#62685e]">
               <Clock className="w-4 h-4 text-[#263a30]" />
               <span>{t.aboutPage.hours}</span>

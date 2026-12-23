@@ -72,8 +72,8 @@ export function LookHero({ looks }: { looks: Look[] }) {
       .filter((x): x is NonNullable<typeof x> => x !== null);
 
     if (bulk.length > 0) {
-      addItemsBulk(bulk, true);
-      showToast(t.lookStudio.addedFullLook);
+      const added = addItemsBulk(bulk, true);
+      showToast(added > 0 ? t.lookStudio.addedFullLook : t.product.outOfStock);
     }
   };
 

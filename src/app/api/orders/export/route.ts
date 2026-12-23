@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { adminErrorResponse, requireAdmin } from '@/lib/supabase/auth-admin';
 import { SEED_DEMO_ORDERS } from '@/lib/data/seed-catalog';
 import { ordersToCsv } from '@/lib/data/store-utils';
 import type { Order } from '@/types/database';
@@ -9,15 +9,12 @@ export async function GET() {
   let orders: Order[] = SEED_DEMO_ORDERS;
 
   if (isSupabaseConfigured()) {
-    const supabase = await createServerSupabaseClient();
-    if (!supabase) {
-      return NextResponse.json({ error: 'Supabase indisponible' }, { status: 500 });
+    const auth = await requireAdmin();
+    if (!auth.ok) {
+      return adminErrorResponse(auth);
     }
-    const { data: userData } = await supabase.auth.getUser();
-    if (!userData.user) {
-      return NextResponse.json({ error: 'Authentification requise' }, { status: 401 });
-    }
-    const { data, error } = await supabase
+
+    const { data, error } = await auth.supabase
       .from('orders')
       .select('*, items:order_items(*)')
       .order('created_at', { ascending: false });

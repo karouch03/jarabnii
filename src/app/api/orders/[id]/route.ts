@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { isSupabaseConfigured } from '@/lib/supabase/config';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { adminErrorResponse, requireAdmin } from '@/lib/supabase/auth-admin';
 
 const statusSchema = z.object({
   status: z.enum([
@@ -30,16 +30,12 @@ export async function PATCH(
     return NextResponse.json({ id, status: parsed.data.status, demoMode: true });
   }
 
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) {
-    return NextResponse.json({ error: 'Supabase indisponible' }, { status: 500 });
-  }
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) {
-    return NextResponse.json({ error: 'Authentification requise' }, { status: 401 });
+  const auth = await requireAdmin();
+  if (!auth.ok) {
+    return adminErrorResponse(auth);
   }
 
-  const { data, error } = await supabase.rpc('update_order_status_with_stock', {
+  const { data, error } = await auth.supabase.rpc('update_order_status_with_stock', {
     p_order_id: id,
     p_new_status: parsed.data.status,
   });

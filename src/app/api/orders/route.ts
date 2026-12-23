@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getStockDeductionMode, isSupabaseConfigured } from '@/lib/supabase/config';
-import { createServerSupabaseClient } from '@/lib/supabase/server';
+import { createAdminSupabaseClient } from '@/lib/supabase/admin';
+import { adminErrorResponse, requireAdmin } from '@/lib/supabase/auth-admin';
 import { SEED_PRODUCTS, SEED_SHIPPING_RATES } from '@/lib/data/seed-catalog';
 import {
   generateOrderNumber,
@@ -30,6 +31,28 @@ const orderSchema = z.object({
     .min(1),
 });
 
+function mapOrderRpcError(message: string): { status: number; error: string } {
+  if (message.includes('Trop de commandes')) {
+    return { status: 429, error: 'Trop de commandes pour ce numéro. Réessayez plus tard.' };
+  }
+  if (
+    message.includes('Informations de commande invalides') ||
+    message.includes('Panier vide ou trop grand') ||
+    message.includes('Quantité invalide') ||
+    message.includes('Gouvernorat invalide')
+  ) {
+    return { status: 400, error: message };
+  }
+  if (
+    message.includes('Stock insuffisant') ||
+    message.includes('Produit introuvable') ||
+    message.includes('Variante introuvable')
+  ) {
+    return { status: 409, error: message };
+  }
+  return { status: 500, error: 'Erreur serveur lors de la commande' };
+}
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -45,31 +68,37 @@ export async function POST(req: Request) {
     const phone = normalizeTunisianPhone(payload.customer_phone);
     const deductOnCreate = getStockDeductionMode() === 'on_create';
 
-    // Mode Supabase connecté : calcul & vérification atomique côté PostgreSQL (RPC)
+    // Mode Supabase connecté : appel RPC réservé à service_role
     if (isSupabaseConfigured()) {
-      const supabase = await createServerSupabaseClient();
-      if (supabase) {
-        const { data, error } = await supabase.rpc('create_order_cod', {
-          p_customer_name: payload.customer_name,
-          p_customer_phone: phone,
-          p_governorate_code: payload.governorate_code,
-          p_city: payload.city,
-          p_address: payload.address,
-          p_note: payload.note ?? null,
-          p_locale: payload.locale,
-          p_items: payload.items,
-          p_deduct_stock: deductOnCreate,
-        });
-
-        if (error) {
-          return NextResponse.json({ error: error.message }, { status: 409 });
-        }
-
-        return NextResponse.json({ ...data, demoMode: false }, { status: 201 });
+      const adminSupabase = createAdminSupabaseClient();
+      if (!adminSupabase) {
+        return NextResponse.json(
+          { error: 'Configuration serveur incomplète (service_role manquant)' },
+          { status: 503 }
+        );
       }
+
+      const { data, error } = await adminSupabase.rpc('create_order_cod', {
+        p_customer_name: payload.customer_name,
+        p_customer_phone: phone,
+        p_governorate_code: payload.governorate_code,
+        p_city: payload.city,
+        p_address: payload.address,
+        p_note: payload.note ?? null,
+        p_locale: payload.locale,
+        p_items: payload.items,
+        p_deduct_stock: deductOnCreate,
+      });
+
+      if (error) {
+        const mapped = mapOrderRpcError(error.message ?? '');
+        return NextResponse.json({ error: mapped.error }, { status: mapped.status });
+      }
+
+      return NextResponse.json({ ...data, demoMode: false }, { status: 201 });
     }
 
-    // Mode démonstration local : recalcule quand même les montants depuis le catalogue serveur
+    // Mode démonstration local
     const rate = SEED_SHIPPING_RATES.find(
       (r) => r.governorate_code === payload.governorate_code && r.is_active
     );
@@ -126,15 +155,13 @@ export async function GET() {
   if (!isSupabaseConfigured()) {
     return NextResponse.json({ demoMode: true, orders: [] });
   }
-  const supabase = await createServerSupabaseClient();
-  if (!supabase) {
-    return NextResponse.json({ error: 'Supabase non disponible' }, { status: 500 });
+
+  const auth = await requireAdmin();
+  if (!auth.ok) {
+    return adminErrorResponse(auth);
   }
-  const { data: userData } = await supabase.auth.getUser();
-  if (!userData.user) {
-    return NextResponse.json({ error: 'Authentification requise' }, { status: 401 });
-  }
-  const { data, error } = await supabase
+
+  const { data, error } = await auth.supabase
     .from('orders')
     .select('*, items:order_items(*)')
     .order('created_at', { ascending: false });

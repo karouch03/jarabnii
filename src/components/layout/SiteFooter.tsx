@@ -5,9 +5,13 @@ import Link from 'next/link';
 import { Instagram, Mail, MapPin, Phone } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { storeContact } from '@/lib/store-contact';
 
 export function SiteFooter() {
-  const { t } = useLanguage();
+  const { t, locale } = useLanguage();
+  const privacyLabel = { fr: 'Données personnelles', en: 'Personal data', ar: 'البيانات الشخصية' }[locale];
+  const trackLabel = { fr: 'Suivre ma commande', en: 'Track order', ar: 'تتبّع طلبي' }[locale];
+  const termsLabel = { fr: 'Conditions générales', en: 'Terms & returns', ar: 'الشروط العامة' }[locale];
 
   return (
     <footer className="bg-[#263a30] text-[#f6f4e9]">
@@ -31,7 +35,7 @@ export function SiteFooter() {
           <ul className="space-y-2.5 text-[13px]">
             <li>
               <Link href="/" className="text-[#f6f4e9]/90 hover:text-white hover:underline underline-offset-4">
-                Jarbnii
+                JR
               </Link>
             </li>
             <li>
@@ -62,6 +66,17 @@ export function SiteFooter() {
                 {t.footer.delivery}
               </Link>
             </li>
+            <li>
+              <Link href="/suivi" className="text-[#f6f4e9]/90 hover:text-white hover:underline underline-offset-4">
+                {trackLabel}
+              </Link>
+            </li>
+            <li>
+              <Link href="/conditions-generales" className="text-[#f6f4e9]/90 hover:text-white hover:underline underline-offset-4">
+                {termsLabel}
+              </Link>
+            </li>
+            <li><Link href="/confidentialite" className="text-[#f6f4e9]/90 hover:underline">{privacyLabel}</Link></li>
             <li className="text-[#d9dfd5]">{t.footer.privacy}</li>
             <li>
               <Link href="/commande" className="text-[#f6f4e9]/90 hover:text-white hover:underline underline-offset-4">
@@ -85,18 +100,18 @@ export function SiteFooter() {
               <MapPin className="w-4 h-4 shrink-0 text-[#b9c6b6]" />
               <span>{t.footer.location}</span>
             </li>
-            <li className="flex items-center gap-2.5" dir="ltr">
+            {storeContact.phone && <li className="flex items-center gap-2.5" dir="ltr">
               <Phone className="w-4 h-4 shrink-0 text-[#b9c6b6]" />
-              <span>+216 55 000 000</span>
-            </li>
-            <li className="flex items-center gap-2.5">
+              <a href={`tel:${storeContact.phone.replace(/[^+\d]/g, '')}`}>{storeContact.phone}</a>
+            </li>}
+            {storeContact.email && <li className="flex items-center gap-2.5">
               <Mail className="w-4 h-4 shrink-0 text-[#b9c6b6]" />
-              <span>contact@jarbnii.tn</span>
-            </li>
-            <li className="flex items-center gap-2.5">
+              <a href={`mailto:${storeContact.email}`}>{storeContact.email}</a>
+            </li>}
+            {storeContact.instagram && <li className="flex items-center gap-2.5">
               <Instagram className="w-4 h-4 shrink-0 text-[#b9c6b6]" />
-              <span>@jarbnii.tn</span>
-            </li>
+              <span>{storeContact.instagram}</span>
+            </li>}
           </ul>
         </div>
       </div>

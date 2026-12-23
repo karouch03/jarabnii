@@ -34,7 +34,7 @@ export function SiteHeader() {
           >
             <Menu className="w-[18px] h-[18px]" strokeWidth={1.8} />
           </button>
-          <Link href="/" aria-label="Jarbnii">
+          <Link href="/" aria-label="JR">
             <span className="hidden sm:inline-flex">
               <BrandLogo size="md" />
             </span>
@@ -79,18 +79,29 @@ export function SiteHeader() {
             <option value="en">EN</option>
           </select>
 
-          <button
+          <motion.button
+            id="jarbnii-cart-target"
             type="button"
             onClick={openCart}
+            key={count}
+            initial={count > 0 ? { scale: 1 } : false}
+            animate={count > 0 ? { scale: [1, 1.14, 0.96, 1] } : undefined}
+            transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
             className="inline-flex items-center gap-2 border border-[#d6d5cd] hover:border-[#536e57] rounded-full px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[13px] font-semibold text-[#242822] transition-colors bg-[#faf9f6]"
             aria-label={t.nav.cart}
           >
             <ShoppingBag className="w-[17px] h-[17px]" strokeWidth={1.7} />
             <span className="hidden sm:inline">{t.nav.cart}</span>
-            <span className="bg-[#263a30] text-white rounded-full min-w-[21px] h-[21px] px-1.5 grid place-items-center text-[11px] font-bold">
+            <motion.span
+              key={`badge-${count}`}
+              initial={count > 0 ? { scale: 0.65 } : false}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 18 }}
+              className="bg-[#263a30] text-white rounded-full min-w-[21px] h-[21px] px-1.5 grid place-items-center text-[11px] font-bold"
+            >
               {count}
-            </span>
-          </button>
+            </motion.span>
+          </motion.button>
         </div>
       </div>
 

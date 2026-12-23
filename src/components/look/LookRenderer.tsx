@@ -6,6 +6,12 @@ import { Box, Layers, Plus } from 'lucide-react';
 import type { Locale, Look, LookItem, LookMediaMode } from '@/types/database';
 import { pickLocalized } from '@/types/database';
 import { useLanguage } from '@/contexts/LanguageContext';
+import dynamic from 'next/dynamic';
+
+const LookModelViewer = dynamic(
+  () => import('./LookModelViewer').then((module) => module.LookModelViewer),
+  { ssr: false }
+);
 
 interface LookRendererProps {
   look: Look;
@@ -66,6 +72,11 @@ export function LookRenderer({
         </div>
       </div>
     );
+  }
+
+  if (mode === 'model_3d' && model3DMedia) {
+    return <LookModelViewer url={model3DMedia.media_url} label={lookName}
+      errorLabel={t.lookStudio.model3DUnavailable} />;
   }
 
   if (mode === 'composite_2d' && compositeLayers.length === 0) {

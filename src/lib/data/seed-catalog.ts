@@ -47,9 +47,9 @@ export const SEED_CATEGORIES: Category[] = [
     name_fr: 'Accessoires',
     name_en: 'Accessories',
     name_ar: 'إكسسوارات',
-    description_fr: 'Sacs épurés, cabas en toile et casquettes signature Jarbnii.',
-    description_en: 'Clean backpacks, canvas totes, and signature Jarbnii caps.',
-    description_ar: 'حقائب ظهر، حقائب قماش وقبعات بتوقيع جربني.',
+    description_fr: 'Sacs épurés, cabas en toile et casquettes signature JR.',
+    description_en: 'Clean backpacks, canvas totes, and signature JR caps.',
+    description_ar: 'حقائب ظهر، حقائب قماش وقبعات بتوقيع JR.',
     image_url: '/images/products/bag.webp',
     sort_order: 3,
     is_active: true,
@@ -441,11 +441,11 @@ const RAW_PRODUCTS: Array<
     name_en: 'Olive Pleated Trousers',
     name_ar: 'بنطال زيتوني أنيق',
     description_fr:
-      'Pantalon à pinces coupe ample dans le vert foncé signature Jarbnii. Tomber impeccablement droit avec ceinture à passants.',
+      'Pantalon à pinces coupe ample dans le vert foncé signature JR. Tomber impeccablement droit avec ceinture à passants.',
     description_en:
-      'Relaxed pleated trousers in signature Jarbnii forest olive. Crisp straight drape with tailored belt loops.',
+      'Relaxed pleated trousers in signature JR forest olive. Crisp straight drape with tailored belt loops.',
     description_ar:
-      'بنطال كلاسيكي عصري بثنيات خفيفة ولون أخضر زيتوني داكن مستوحى من هوية جربني.',
+      'بنطال كلاسيكي عصري بثنيات خفيفة ولون أخضر زيتوني داكن مستوحى من هوية JR.',
     material_fr: 'Mélange coton & viscose structuré',
     material_en: 'Structured cotton-viscose blend',
     material_ar: 'خليط قطن وفيسكوز متناسق',
@@ -529,7 +529,7 @@ const RAW_PRODUCTS: Array<
     description_en:
       'Unstructured 6-panel cap in brushed forest green cotton twill with adjustable metal strap.',
     description_ar:
-      'قبعة قطنية ناعمة باللون الأخضر الداكن المميز لجربني مع قفل خلفي قابل للتعديل.',
+      'قبعة قطنية ناعمة باللون الأخضر الداكن المميز لJR مع قفل خلفي قابل للتعديل.',
     material_fr: '100% coton brossé',
     material_en: '100% brushed cotton',
     material_ar: 'قطن ناعم 100%',

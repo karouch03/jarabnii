@@ -35,20 +35,9 @@ export function BrandLogo({
           light ? 'bg-[#f6f4e9] text-[#263a30]' : 'bg-[#263a30] text-white'
         }`}
       >
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className={iconClass}
-          aria-hidden="true"
-        >
-          <path d="M15 4v12a4 4 0 0 1-8 0v-2M11 4h8" />
-        </svg>
+        <span className="font-editorial text-[14px] font-semibold tracking-tight leading-none">JR</span>
       </span>
-      <span className="font-sans">Jarbnii</span>
+      <span className="font-sans">JR</span>
     </span>
   );
 }

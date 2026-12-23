@@ -3,9 +3,9 @@ import './globals.css';
 import { Providers } from '@/components/Providers';
 
 export const metadata: Metadata = {
-  title: 'Jarbnii — Boutique de mode en Tunisie',
+  title: 'JR — Boutique de mode en Tunisie',
   description:
-    'Mode minimaliste, chaussures et accessoires en Tunisie. Composez votre style avec Jarbnii Look. Paiement à la livraison en TND.',
+    'Mode minimaliste, chaussures et accessoires en Tunisie. Composez votre style avec JR Look. Paiement à la livraison en TND.',
 };
 
 export default function RootLayout({
