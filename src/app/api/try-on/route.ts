@@ -78,7 +78,8 @@ async function uploadToGradio(
   hfToken?: string
 ): Promise<string> {
   const form = new FormData();
-  const blob = new Blob([img.bytes], { type: img.mime });
+  const safeBytes = new Uint8Array(img.bytes);
+  const blob = new Blob([safeBytes], { type: img.mime });
   form.append('files', blob, img.filename);
 
   const headers: Record<string, string> = {};
