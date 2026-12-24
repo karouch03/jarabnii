@@ -14,18 +14,40 @@ import { ProductQuickView } from '@/components/catalog/ProductQuickView';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
+function getLookPhoto(look: Look): string {
+  return (
+    look.media?.find((m) => m.mode === 'photo' && m.is_primary)?.media_url ??
+    look.media?.find((m) => m.mode === 'photo')?.media_url ??
+    look.media?.[0]?.media_url ??
+    '/images/looks/black.webp'
+  );
+}
+
+/**
+ * Shortest circular offset from `activeIndex` to `targetIndex`.
+ * e.g. for 4 looks and active=0: 0→0, 1→+1, 2→±2, 3→-1.
+ */
+function getCircularOffset(targetIndex: number, activeIndex: number, total: number): number {
+  let diff = targetIndex - activeIndex;
+  if (diff > total / 2) diff -= total;
+  if (diff < -total / 2) diff += total;
+  return diff;
+}
+
 export function LookHero({ looks }: { looks: Look[] }) {
   const { locale, isRtl, t } = useLanguage();
   const { addItemsBulk, showToast } = useCart();
   const [index, setIndex] = useState(0);
+  const [direction, setDirection] = useState(1);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   if (!looks.length) return null;
+  const total = looks.length;
   const activeLook = looks[index];
   const items = activeLook.items ?? [];
-  const totalCount = String(looks.length).padStart(2, '0');
+  const totalCount = String(total).padStart(2, '0');
   const currentNum = String(index + 1).padStart(2, '0');
-  const progressPct = ((index + 1) / looks.length) * 100;
+  const progressPct = ((index + 1) / total) * 100;
 
   const lookName = pickLocalized(
     locale,
@@ -37,7 +59,15 @@ export function LookHero({ looks }: { looks: Look[] }) {
   const lookTotal = items.reduce((sum, item) => sum + (item.product?.price ?? 0), 0);
 
   const go = (delta: number) => {
-    setIndex((prev) => (prev + delta + looks.length) % looks.length);
+    setDirection(delta >= 0 ? 1 : -1);
+    setIndex((prev) => (prev + delta + total) % total);
+  };
+
+  const goTo = (targetIdx: number) => {
+    if (targetIdx === index) return;
+    const offset = getCircularOffset(targetIdx, index, total);
+    setDirection(offset >= 0 ? 1 : -1);
+    setIndex(targetIdx);
   };
 
   const handleAddFullLook = () => {
@@ -91,9 +121,9 @@ export function LookHero({ looks }: { looks: Look[] }) {
           className="pointer-events-none absolute -top-32 start-[18%] w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,rgba(89,119,89,0.11)_0%,transparent_70%)] blur-2xl"
         />
 
-        <div className="max-w-[1800px] mx-auto grid grid-cols-1 md:grid-cols-[32%_40%_28%] md:min-h-[560px] md:h-[clamp(540px,45vw,690px)] relative">
+        <div className="max-w-[1800px] mx-auto grid grid-cols-1 md:grid-cols-[29%_44%_27%] md:min-h-[580px] md:h-[clamp(560px,46vw,700px)] relative">
           {/* Left Editorial Intro */}
-          <div className="px-5 py-8 sm:py-11 md:py-0 md:ps-[12%] md:pe-6 flex flex-col items-start justify-center relative z-10">
+          <div className="px-5 py-8 sm:py-11 md:py-0 md:ps-[11%] md:pe-5 flex flex-col items-start justify-center relative z-10">
             <motion.div
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -108,7 +138,7 @@ export function LookHero({ looks }: { looks: Look[] }) {
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, delay: 0.08, ease: EASE }}
-              className="font-editorial font-normal text-[46px] sm:text-[58px] lg:text-[clamp(54px,5.2vw,86px)] leading-[0.96] tracking-[-0.04em] text-[#242822] mt-5 mb-4"
+              className="font-editorial font-normal text-[44px] sm:text-[54px] lg:text-[clamp(50px,4.8vw,82px)] leading-[0.96] tracking-[-0.04em] text-[#242822] mt-5 mb-4"
             >
               {t.hero.titleStart}
               <br />
@@ -127,7 +157,7 @@ export function LookHero({ looks }: { looks: Look[] }) {
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.65, delay: 0.22, ease: EASE }}
-              className="text-[#50574d] text-[14px] sm:text-[15px] lg:text-[clamp(14px,1.15vw,17px)] leading-[1.6] max-w-[330px] mb-7"
+              className="text-[#50574d] text-[14px] sm:text-[15px] leading-[1.6] max-w-[310px] mb-7"
             >
               {t.hero.subtitle}
             </motion.p>
@@ -161,69 +191,180 @@ export function LookHero({ looks }: { looks: Look[] }) {
             </motion.div>
           </div>
 
-          {/* Center Look Stage */}
-          <div className="relative flex items-center justify-center h-[470px] sm:h-[530px] md:h-full bg-[linear-gradient(180deg,#e4e0da_0%,#efede8_55%,#f6f4ef_100%)] overflow-hidden">
-            {/* Soft spotlight behind model */}
+          {/* Center 3D Side-by-Side Coverflow Runway Stage */}
+          <div
+            className="relative flex items-center justify-center h-[500px] sm:h-[560px] md:h-full bg-[linear-gradient(180deg,#e4e0da_0%,#eeebe5_55%,#f6f4ef_100%)] overflow-hidden"
+            dir="ltr"
+          >
+            {/* Runway radial spotlight */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 top-[8%] mx-auto w-[72%] h-[78%] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.65)_0%,transparent_72%)]"
+              className="pointer-events-none absolute inset-x-0 top-[6%] mx-auto w-[78%] h-[82%] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.72)_0%,transparent_70%)]"
             />
 
-            <LookRenderer
-              look={activeLook}
-              mode="photo"
-              locale={locale}
-              onSelectItem={(item) => item.product && setSelectedProduct(item.product)}
-            />
-
-            <motion.span
-              key={activeLook.code}
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, ease: EASE }}
-              className="absolute top-4 start-4 border border-[#bcb9b0]/80 bg-[#faf9f6]/88 backdrop-blur-md rounded-full px-3.5 py-1.5 text-[10px] tracking-[1.4px] font-bold text-[#242822] shadow-sm"
+            {/* 3D Perspective Stage */}
+            <div
+              className="relative w-full h-full flex items-center justify-center"
+              style={{ perspective: '1250px', transformStyle: 'preserve-3d' }}
             >
-              {activeLook.code}
-            </motion.span>
+              {looks.map((look, lookIdx) => {
+                const offset = getCircularOffset(lookIdx, index, total);
+                const absOffset = Math.abs(offset);
+                const isCenter = offset === 0;
 
-            {/* Navigation Pill + Live Progress Bar */}
-            <div className="absolute bottom-4 start-4 flex flex-col gap-2" dir="ltr">
-              <div className="flex items-center gap-2 bg-[#faf9f6]/92 backdrop-blur-md border border-[#ddd9d1] rounded-full p-1.5 shadow-[0_10px_28px_-12px_rgba(36,40,34,0.3)]">
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.88 }}
-                  onClick={() => go(-1)}
-                  aria-label={t.hero.prevLook}
-                  className="w-7 h-7 rounded-full grid place-items-center bg-[#e9e7df] hover:bg-[#263a30] hover:text-white text-[#242822] transition-colors"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </motion.button>
-                <span className="text-[11px] font-bold tracking-[1px] px-1.5 text-[#242822] tabular-nums">
-                  {currentNum} / {totalCount}
-                </span>
-                <motion.button
-                  type="button"
-                  whileTap={{ scale: 0.88 }}
-                  onClick={() => go(1)}
-                  aria-label={t.hero.nextLook}
-                  className="w-7 h-7 rounded-full grid place-items-center bg-[#e9e7df] hover:bg-[#263a30] hover:text-white text-[#242822] transition-colors"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </motion.button>
-              </div>
-              <div className="w-full h-[3px] rounded-full bg-[#d7d3c8]/80 overflow-hidden">
-                <motion.div
-                  className="h-full rounded-full bg-[#263a30]"
-                  initial={false}
-                  animate={{ width: `${progressPct}%` }}
-                  transition={{ duration: 0.45, ease: EASE }}
-                />
-              </div>
+                // Keep only center, immediate neighbors (±1), and far hidden exit (±2)
+                const clamped = offset < -2 ? -2 : offset > 2 ? 2 : offset;
+                const isVisible = total === 1 ? isCenter : absOffset <= 1;
+
+                // When only 2 looks exist, push the inactive look neatly to the right/left
+                const visualOffset =
+                  total === 2 && !isCenter ? (offset === 1 ? 1 : -1) : clamped;
+
+                const targetX =
+                  visualOffset === 0 ? '0%' : visualOffset === -1 ? '-64%' : visualOffset === 1 ? '64%' : visualOffset < 0 ? '-115%' : '115%';
+                const targetScale = isCenter ? 1 : absOffset === 1 ? 0.78 : 0.62;
+                const targetRotateY = isCenter ? 0 : visualOffset < 0 ? 22 : -22;
+                const targetOpacity = isCenter ? 1 : absOffset === 1 ? 0.74 : 0;
+                const targetZ = isCenter ? 30 : absOffset === 1 ? 15 : 5;
+
+                const cardLabel = pickLocalized(locale, look.name_fr, look.name_en, look.name_ar);
+
+                return (
+                  <motion.div
+                    key={look.id}
+                    initial={false}
+                    animate={{
+                      x: targetX,
+                      scale: targetScale,
+                      rotateY: targetRotateY,
+                      opacity: targetOpacity,
+                      zIndex: targetZ,
+                      filter: isCenter ? 'blur(0px)' : 'blur(1.2px)',
+                    }}
+                    transition={{
+                      type: 'spring',
+                      stiffness: 240,
+                      damping: 26,
+                      mass: 0.9,
+                    }}
+                    style={{
+                      transformStyle: 'preserve-3d',
+                      pointerEvents: isVisible ? 'auto' : 'none',
+                    }}
+                    drag={isCenter && total > 1 ? 'x' : false}
+                    dragConstraints={{ left: 0, right: 0 }}
+                    dragElastic={0.18}
+                    onDragEnd={(_, info) => {
+                      if (info.offset.x < -55 || info.velocity.x < -350) go(1);
+                      else if (info.offset.x > 55 || info.velocity.x > 350) go(-1);
+                    }}
+                    onClick={() => {
+                      if (!isCenter) goTo(lookIdx);
+                    }}
+                    className={`absolute rounded-[24px] overflow-hidden border transition-shadow duration-500 ${
+                      isCenter
+                        ? 'w-[70%] sm:w-[62%] h-[82%] bg-[linear-gradient(180deg,#f5f3ee,#ece9e1)] border-white/80 shadow-[0_32px_70px_-24px_rgba(38,58,48,0.42)] cursor-grab active:cursor-grabbing'
+                        : 'w-[60%] sm:w-[52%] h-[72%] bg-[#e9e6df] border-[#d7d3c8]/70 shadow-[0_18px_40px_-22px_rgba(36,40,34,0.32)] cursor-pointer hover:opacity-95'
+                    }`}
+                  >
+                    {isCenter ? (
+                      <LookRenderer
+                        look={look}
+                        mode="photo"
+                        locale={locale}
+                        onSelectItem={(item) => item.product && setSelectedProduct(item.product)}
+                      />
+                    ) : (
+                      <>
+                        <img
+                          src={getLookPhoto(look)}
+                          alt={cardLabel}
+                          draggable={false}
+                          className="w-full h-full object-cover object-top select-none"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#1f2c24]/60 via-transparent to-transparent" />
+                        <span className="absolute bottom-3 start-3 end-3 text-[11px] font-semibold tracking-[0.6px] text-[#faf9f6] truncate">
+                          {look.code} · {cardLabel}
+                        </span>
+                      </>
+                    )}
+
+                    {/* Floating look code pill on active center card */}
+                    {isCenter && (
+                      <motion.span
+                        key={look.code}
+                        initial={{ opacity: 0, scale: 0.9, y: -6 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        transition={{ duration: 0.35, ease: EASE }}
+                        className="absolute top-3.5 start-3.5 border border-[#bcb9b0]/70 bg-[#faf9f6]/90 backdrop-blur-md rounded-full px-3 py-1 text-[10px] tracking-[1.4px] font-bold text-[#242822] shadow-sm z-20"
+                      >
+                        {look.code}
+                      </motion.span>
+                    )}
+                  </motion.div>
+                );
+              })}
             </div>
+
+            {/* Bottom Controls: Prev / Dots / Next + Progress Bar */}
+            {total > 1 && (
+              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2">
+                <div className="flex items-center gap-2 bg-[#faf9f6]/92 backdrop-blur-md border border-[#ddd9d1] rounded-full px-2 py-1.5 shadow-[0_12px_30px_-12px_rgba(36,40,34,0.34)]">
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.86 }}
+                    onClick={() => go(-1)}
+                    aria-label={t.hero.prevLook}
+                    className="w-7 h-7 rounded-full grid place-items-center bg-[#e9e7df] hover:bg-[#263a30] hover:text-white text-[#242822] transition-colors"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </motion.button>
+
+                  <div className="flex items-center gap-1.5 px-1">
+                    {looks.map((l, i) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => goTo(i)}
+                        aria-label={l.code}
+                        className={`h-1.5 rounded-full transition-all duration-300 ${
+                          i === index
+                            ? 'w-5 bg-[#263a30]'
+                            : 'w-1.5 bg-[#c2beb2] hover:bg-[#7f8a7c]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+
+                  <span className="text-[11px] font-bold tracking-[1px] px-1 text-[#242822] tabular-nums">
+                    {currentNum}/{totalCount}
+                  </span>
+
+                  <motion.button
+                    type="button"
+                    whileTap={{ scale: 0.86 }}
+                    onClick={() => go(1)}
+                    aria-label={t.hero.nextLook}
+                    className="w-7 h-7 rounded-full grid place-items-center bg-[#e9e7df] hover:bg-[#263a30] hover:text-white text-[#242822] transition-colors"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </motion.button>
+                </div>
+
+                <div className="w-36 h-[2.5px] rounded-full bg-[#d7d3c8]/80 overflow-hidden">
+                  <motion.div
+                    className="h-full rounded-full bg-[#263a30]"
+                    initial={false}
+                    animate={{ width: `${progressPct}%` }}
+                    transition={{ duration: 0.45, ease: EASE }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Right Look Panel */}
-          <aside className="bg-[#f4f1ea] px-5 py-6 md:px-6 lg:px-9 flex flex-col justify-center relative z-10 border-s border-[#dedbd3]/60">
+          <aside className="bg-[#f4f1ea] px-5 py-6 md:px-6 lg:px-8 flex flex-col justify-center relative z-10 border-s border-[#dedbd3]/60">
             <div className="flex items-center justify-between mb-1.5">
               <span className="inline-flex items-center gap-2 text-[9px] font-bold tracking-[1.5px] uppercase text-[#405747]">
                 <span className="eyebrow-dot" />
@@ -234,13 +375,14 @@ export function LookHero({ looks }: { looks: Look[] }) {
               </span>
             </div>
 
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="wait" custom={direction}>
               <motion.div
                 key={activeLook.id}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.32, ease: EASE }}
+                custom={direction}
+                initial={{ opacity: 0, x: direction * 22 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: direction * -18 }}
+                transition={{ duration: 0.34, ease: EASE }}
               >
                 <h2 className="font-editorial font-normal text-[28px] lg:text-[34px] leading-tight tracking-[-0.5px] text-[#242822]">
                   {lookName}
@@ -258,9 +400,9 @@ export function LookHero({ looks }: { looks: Look[] }) {
                       <motion.button
                         key={item.id}
                         type="button"
-                        initial={{ opacity: 0, y: 10 }}
+                        initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
-                        transition={{ duration: 0.32, delay: idx * 0.06, ease: EASE }}
+                        transition={{ duration: 0.34, delay: idx * 0.06, ease: EASE }}
                         whileHover={{ y: -2, scale: 1.01 }}
                         whileTap={{ scale: 0.985 }}
                         onClick={() => setSelectedProduct(p)}
