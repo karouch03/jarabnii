@@ -2237,7 +2237,23 @@ export function AdminDashboardClient({
               />
               <select
                 value={pCatId}
-                onChange={(e) => setPCatId(e.target.value)}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  setPCatId(nextId);
+                  if (!editingProduct) {
+                    const cat = categories.find((c) => c.id === nextId);
+                    const label = `${cat?.slug ?? ''} ${cat?.name_fr ?? ''} ${cat?.name_en ?? ''} ${cat?.name_ar ?? ''}`;
+                    const isShoes = /shoe|chaussur|sbadri|basket|sneaker|botte|أحذي|حذاء|صباط|سبادري/i.test(label);
+                    const isAccessory = /accessor|sac|bag|cap|casquett|ceintur|إكسسوار|حقائب|قبعات/i.test(label);
+                    if (isShoes && (pSizes === 'S,M,L,XL' || pSizes === 'TU' || !pSizes.trim())) {
+                      setPSizes('38,39,40,41,42,43,44');
+                    } else if (isAccessory && (pSizes === 'S,M,L,XL' || pSizes === '38,39,40,41,42,43,44' || !pSizes.trim())) {
+                      setPSizes('TU');
+                    } else if (!isShoes && !isAccessory && (pSizes === '38,39,40,41,42,43,44' || pSizes === 'TU' || !pSizes.trim())) {
+                      setPSizes('S,M,L,XL');
+                    }
+                  }
+                }}
                 className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3.5 py-2.5 text-[13px]"
               >
                 {categories.map((c) => (
@@ -2268,30 +2284,64 @@ export function AdminDashboardClient({
             </div>
             {!editingProduct && (
               <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#62685e] mb-1">
-                      Tailles (séparées par ,)
-                    </label>
-                    <input
-                      placeholder="S,M,L,XL"
-                      value={pSizes}
-                      onChange={(e) => setPSizes(e.target.value)}
-                      className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
-                    />
+                <div className="space-y-2">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#62685e] mb-1">
+                        {/shoe|chaussur|sbadri|basket|sneaker|botte|أحذي|حذاء|صباط|سبادري/i.test(
+                          (() => {
+                            const c = categories.find((cat) => cat.id === pCatId);
+                            return `${c?.slug ?? ''} ${c?.name_fr ?? ''} ${c?.name_en ?? ''} ${c?.name_ar ?? ''}`;
+                          })()
+                        )
+                          ? 'Pointures (séparées par ,)'
+                          : 'Tailles / Pointures (séparées par ,)'}
+                      </label>
+                      <input
+                        placeholder="Ex: S,M,L,XL ou 38,39,40,41,42"
+                        value={pSizes}
+                        onChange={(e) => setPSizes(e.target.value)}
+                        className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-[#62685e] mb-1">
+                        Stock par variante
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="10"
+                        value={pStock}
+                        onChange={(e) => setPStock(e.target.value)}
+                        className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
+                      />
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-[11px] font-semibold text-[#62685e] mb-1">
-                      Stock par variante
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      placeholder="10"
-                      value={pStock}
-                      onChange={(e) => setPStock(e.target.value)}
-                      className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
-                    />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { label: 'S–XL', value: 'S,M,L,XL' },
+                      { label: '36–41 (F)', value: '36,37,38,39,40,41' },
+                      { label: '40–45 (H)', value: '40,41,42,43,44,45' },
+                      { label: '36–44', value: '36,37,38,39,40,41,42,43,44' },
+                      { label: 'TU', value: 'TU' },
+                    ].map((preset) => {
+                      const active = pSizes.trim() === preset.value;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setPSizes(preset.value)}
+                          className={`rounded-full px-2.5 py-1 text-[10px] font-semibold border transition-colors ${
+                            active
+                              ? 'bg-[#263a30] border-[#263a30] text-white'
+                              : 'bg-white border-[#d3d1c7] text-[#263a30] hover:bg-[#efede6]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
