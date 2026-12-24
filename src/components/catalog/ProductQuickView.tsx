@@ -30,14 +30,42 @@ export function ProductQuickView({
     [variants]
   );
 
+  const sortedImages = useMemo(
+    () =>
+      (product?.images ?? [])
+        .slice()
+        .sort((a, b) =>
+          a.is_primary === b.is_primary ? a.sort_order - b.sort_order : a.is_primary ? -1 : 1
+        ),
+    [product]
+  );
+
   const [color, setColor] = useState('');
   const [size, setSize] = useState('');
+  const [selectedImageUrl, setSelectedImageUrl] = useState('');
+
+  const findImageForColor = (targetColor: string) => {
+    const normalized = targetColor.trim().toLowerCase();
+    if (normalized) {
+      const matched = sortedImages.find(
+        (im) => (im.color ?? '').trim().toLowerCase() === normalized
+      );
+      if (matched) return matched.url;
+    }
+    return product ? getPrimaryImage(product) : '';
+  };
 
   useEffect(() => {
     if (!product) return;
     const firstAvail = variants.find((v) => v.stock > 0) ?? variants[0];
-    setColor(firstAvail?.color ?? '');
+    const initialColor = firstAvail?.color ?? '';
+    setColor(initialColor);
     setSize(firstAvail?.size ?? '');
+    const normalized = initialColor.trim().toLowerCase();
+    const matched = normalized
+      ? (product.images ?? []).find((im) => (im.color ?? '').trim().toLowerCase() === normalized)
+      : undefined;
+    setSelectedImageUrl(matched?.url ?? getPrimaryImage(product));
   }, [product, variants]);
 
   useEffect(() => {
@@ -65,12 +93,15 @@ export function ProductQuickView({
 
   const handleColorChange = (nextColor: string) => {
     setColor(nextColor);
+    setSelectedImageUrl(findImageForColor(nextColor));
     const list = variants.filter((v) => v.color === nextColor);
     if (!list.some((v) => v.size === size)) {
       const pick = list.find((v) => v.stock > 0) ?? list[0];
       setSize(pick?.size ?? '');
     }
   };
+
+  const displayImageUrl = selectedImageUrl || (product ? getPrimaryImage(product) : '');
 
   const handleAdd = () => {
     if (!product || !activeVariant || activeVariant.stock <= 0) return;
@@ -83,7 +114,7 @@ export function ProductQuickView({
         name_fr: product.name_fr,
         name_en: product.name_en,
         name_ar: product.name_ar,
-        image_url: getPrimaryImage(product),
+        image_url: displayImageUrl,
         size: activeVariant.size,
         color: activeVariant.color,
         color_hex: activeVariant.color_hex,
@@ -147,13 +178,54 @@ export function ProductQuickView({
               </button>
             </div>
 
-            <div className="w-full h-[230px] rounded-xl bg-[#e9e6df] overflow-hidden mb-4">
+            <div className="w-full h-[230px] rounded-xl bg-[#e9e6df] overflow-hidden mb-3">
               <img
-                src={getPrimaryImage(product)}
+                src={displayImageUrl}
                 alt={product.name_fr}
-                className="w-full h-full object-contain"
+                className="w-full h-full object-contain transition-opacity duration-200"
               />
             </div>
+
+            {sortedImages.length > 1 && (
+              <div className="flex gap-2 overflow-x-auto pb-1 mb-4">
+                {sortedImages.map((im) => {
+                  const isActive = displayImageUrl === im.url;
+                  return (
+                    <button
+                      key={im.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedImageUrl(im.url);
+                        if (im.color) {
+                          const matchingVariant = variants.find(
+                            (v) => v.color.trim().toLowerCase() === im.color!.trim().toLowerCase()
+                          );
+                          if (matchingVariant && matchingVariant.color !== color) {
+                            setColor(matchingVariant.color);
+                            if (
+                              !variants.some(
+                                (v) => v.color === matchingVariant.color && v.size === size
+                              )
+                            ) {
+                              setSize(matchingVariant.size);
+                            }
+                          }
+                        }
+                      }}
+                      className={`w-14 h-14 rounded-lg overflow-hidden border-2 shrink-0 bg-[#e9e6df] transition-colors ${
+                        isActive ? 'border-[#263a30]' : 'border-transparent hover:border-[#b7b4aa]'
+                      }`}
+                    >
+                      <img
+                        src={im.url}
+                        alt={im.color ?? product.name_fr}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {uniqueColors.length > 0 && (
               <div className="mb-4">

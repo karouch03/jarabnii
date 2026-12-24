@@ -87,6 +87,17 @@ export function LookStudio({ looks }: { looks: Look[] }) {
     setActiveItemId(looks[wrapped]?.items?.[0]?.id ?? null);
   };
 
+  const getImageForColor = (p: NonNullable<LookItem['product']>, targetColor: string) => {
+    const normalized = targetColor.trim().toLowerCase();
+    if (normalized) {
+      const matched = (p.images ?? []).find(
+        (im) => (im.color ?? '').trim().toLowerCase() === normalized
+      );
+      if (matched) return matched.url;
+    }
+    return getPrimaryImage(p);
+  };
+
   const handleAddSingle = (item: LookItem) => {
     const p = item.product;
     const v = getVariantForItem(item);
@@ -100,7 +111,7 @@ export function LookStudio({ looks }: { looks: Look[] }) {
         name_fr: p.name_fr,
         name_en: p.name_en,
         name_ar: p.name_ar,
-        image_url: getPrimaryImage(p),
+        image_url: getImageForColor(p, v.color),
         size: v.size,
         color: v.color,
         color_hex: v.color_hex,
@@ -127,7 +138,7 @@ export function LookStudio({ looks }: { looks: Look[] }) {
           name_fr: p.name_fr,
           name_en: p.name_en,
           name_ar: p.name_ar,
-          image_url: getPrimaryImage(p),
+          image_url: getImageForColor(p, v.color),
           size: v.size,
           color: v.color,
           color_hex: v.color_hex,
@@ -326,7 +337,7 @@ export function LookStudio({ looks }: { looks: Look[] }) {
                   >
                     <div className="flex gap-3.5 items-start">
                       <img
-                        src={getPrimaryImage(p)}
+                        src={getImageForColor(p, sel.color)}
                         alt={pName}
                         className="w-[74px] h-[90px] rounded-xl object-cover bg-[#e9e6df] shrink-0"
                       />
