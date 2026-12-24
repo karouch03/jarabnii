@@ -13,12 +13,14 @@ import {
   LayoutDashboard,
   LogOut,
   Package,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   ShoppingBag,
   Sparkles,
   Store,
+  Trash2,
   Truck,
   Upload,
 } from 'lucide-react';
@@ -211,10 +213,13 @@ export function AdminDashboardClient({
   const [pColor, setPColor] = useState('Noir');
   const [pStock, setPStock] = useState('10');
 
-  // Form state for new category
+  // Form state for new / editing category
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [newCatFr, setNewCatFr] = useState('');
   const [newCatEn, setNewCatEn] = useState('');
   const [newCatAr, setNewCatAr] = useState('');
+  const [newCatImg, setNewCatImg] = useState('');
+  const [catSaving, setCatSaving] = useState(false);
 
   // Form state for new look
   const [newLookCode, setNewLookCode] = useState('LOOK 05');
@@ -641,46 +646,123 @@ export function AdminDashboardClient({
     }
   };
 
-  const handleAddCategory = async (e: React.FormEvent) => {
+  const resetCategoryForm = () => {
+    setEditingCatId(null);
+    setNewCatFr('');
+    setNewCatEn('');
+    setNewCatAr('');
+    setNewCatImg('');
+  };
+
+  const handleEditCategory = (cat: Category) => {
+    setEditingCatId(cat.id);
+    setNewCatFr(cat.name_fr);
+    setNewCatEn(cat.name_en);
+    setNewCatAr(cat.name_ar);
+    setNewCatImg(cat.image_url ?? '');
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCatFr.trim()) return;
+    if (!newCatFr.trim() || catSaving) return;
+    setCatSaving(true);
     const now = new Date().toISOString();
-    const cat: Category = {
-      id: `cat-${Date.now()}`,
-      slug: slugify(newCatFr),
-      name_fr: newCatFr.trim(),
-      name_en: newCatEn.trim() || newCatFr.trim(),
-      name_ar: newCatAr.trim() || newCatFr.trim(),
-      description_fr: '',
-      description_en: '',
-      description_ar: '',
-      image_url: '/images/products/tee.webp',
-      sort_order: categories.length + 1,
-      is_active: true,
-      created_at: now,
-      updated_at: now,
-    };
+    const nameFr = newCatFr.trim();
+    const nameEn = newCatEn.trim() || nameFr;
+    const nameAr = newCatAr.trim() || nameFr;
+    const imageUrl = newCatImg.trim() || null;
+
+    try {
+      if (editingCatId) {
+        if (supabaseConnected) {
+          const supabase = createClient();
+          if (!supabase) { showToast('Connexion indisponible'); return; }
+          const { error } = await supabase
+            .from('categories')
+            .update({
+              name_fr: nameFr,
+              name_en: nameEn,
+              name_ar: nameAr,
+              image_url: imageUrl,
+              updated_at: now,
+            })
+            .eq('id', editingCatId);
+          if (error) {
+            showToast(error.message);
+            return;
+          }
+        }
+        setCategories((prev) =>
+          prev.map((c) =>
+            c.id === editingCatId
+              ? { ...c, name_fr: nameFr, name_en: nameEn, name_ar: nameAr, image_url: imageUrl, updated_at: now }
+              : c
+          )
+        );
+        resetCategoryForm();
+        showToast('Catégorie modifiée');
+        return;
+      }
+
+      const cat: Category = {
+        id: `cat-${Date.now()}`,
+        slug: slugify(nameFr),
+        name_fr: nameFr,
+        name_en: nameEn,
+        name_ar: nameAr,
+        description_fr: '',
+        description_en: '',
+        description_ar: '',
+        image_url: imageUrl || '/images/products/tee.webp',
+        sort_order: categories.length + 1,
+        is_active: true,
+        created_at: now,
+        updated_at: now,
+      };
+      if (supabaseConnected) {
+        const supabase = createClient();
+        if (!supabase) { showToast('Connexion indisponible'); return; }
+        const { data, error } = await supabase.from('categories').insert({
+          slug: cat.slug,
+          name_fr: cat.name_fr,
+          name_en: cat.name_en,
+          name_ar: cat.name_ar,
+          image_url: imageUrl,
+          sort_order: cat.sort_order,
+        }).select().single();
+        if (error) {
+          showToast(error.message);
+          return;
+        }
+        if (data) cat.id = data.id;
+      }
+      setCategories((prev) => [...prev, cat]);
+      resetCategoryForm();
+      showToast('Catégorie ajoutée');
+    } finally {
+      setCatSaving(false);
+    }
+  };
+
+  const handleDeleteCategory = async (cat: Category) => {
+    const linkedCount = products.filter((p) => p.category_id === cat.id).length;
+    if (linkedCount > 0) {
+      showToast(`Impossible de supprimer : ${linkedCount} produit(s) dans cette catégorie.`);
+      return;
+    }
+    if (!window.confirm(`Supprimer la catégorie "${cat.name_fr}" ?`)) return;
     if (supabaseConnected) {
       const supabase = createClient();
       if (!supabase) { showToast('Connexion indisponible'); return; }
-      const { data, error } = await supabase.from('categories').insert({
-        slug: cat.slug,
-        name_fr: cat.name_fr,
-        name_en: cat.name_en,
-        name_ar: cat.name_ar,
-        sort_order: cat.sort_order,
-      }).select().single();
+      const { error } = await supabase.from('categories').delete().eq('id', cat.id);
       if (error) {
         showToast(error.message);
         return;
       }
-      if (data) cat.id = data.id;
     }
-    setCategories((prev) => [...prev, cat]);
-    setNewCatFr('');
-    setNewCatEn('');
-    setNewCatAr('');
-    showToast('Catégorie ajoutée');
+    setCategories((prev) => prev.filter((c) => c.id !== cat.id));
+    if (editingCatId === cat.id) resetCategoryForm();
+    showToast('Catégorie supprimée');
   };
 
   const handleAddLook = async (e: React.FormEvent) => {
@@ -1221,34 +1303,67 @@ export function AdminDashboardClient({
         {tab === 'categories' && (
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
             <div className="space-y-3">
-              {categories.map((cat) => (
-                <div
-                  key={cat.id}
-                  className="rounded-2xl bg-[#faf9f6] border border-[#dedbd3] p-4 flex items-center gap-4"
-                >
-                  <img
-                    src={cat.image_url ?? '/images/products/tee.webp'}
-                    alt={cat.name_fr}
-                    className="w-16 h-16 rounded-xl object-cover bg-[#e9e6df]"
-                  />
-                  <div className="flex-1">
-                    <h3 className="font-bold text-[15px]">{cat.name_fr}</h3>
-                    <p className="text-[12px] text-[#62685e]">
-                      {cat.name_en} · {cat.name_ar} · slug: <code>{cat.slug}</code>
-                    </p>
+              {categories.map((cat) => {
+                const count = products.filter((p) => p.category_id === cat.id).length;
+                const isEditing = editingCatId === cat.id;
+                return (
+                  <div
+                    key={cat.id}
+                    className={`rounded-2xl bg-[#faf9f6] border p-4 flex items-center gap-4 transition-colors ${
+                      isEditing ? 'border-[#263a30] ring-1 ring-[#263a30]/20' : 'border-[#dedbd3]'
+                    }`}
+                  >
+                    <img
+                      src={cat.image_url ?? '/images/products/tee.webp'}
+                      alt={cat.name_fr}
+                      className="w-16 h-16 rounded-xl object-cover bg-[#e9e6df]"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-bold text-[15px] truncate">{cat.name_fr}</h3>
+                      <p className="text-[12px] text-[#62685e] truncate">
+                        {cat.name_en} · {cat.name_ar} · slug: <code>{cat.slug}</code>
+                      </p>
+                    </div>
+                    <span className="text-[12px] font-semibold text-[#263a30] whitespace-nowrap">
+                      {count} produits
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleEditCategory(cat)}
+                        title="Modifier"
+                        aria-label={`Modifier ${cat.name_fr}`}
+                        className="p-2 rounded-lg border border-[#d7d5cc] bg-white text-[#263a30] hover:bg-[#efede6] transition-colors"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCategory(cat)}
+                        title={count > 0 ? 'Supprimez d’abord les produits liés' : 'Supprimer'}
+                        aria-label={`Supprimer ${cat.name_fr}`}
+                        className="p-2 rounded-lg border border-[#e3c7c4] bg-white text-[#9f3126] hover:bg-[#fbeeed] transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-                  <span className="text-[12px] font-semibold text-[#263a30]">
-                    {products.filter((p) => p.category_id === cat.id).length} produits
-                  </span>
+                );
+              })}
+              {categories.length === 0 && (
+                <div className="rounded-2xl bg-[#faf9f6] border border-dashed border-[#d7d5cc] p-8 text-center text-[13px] text-[#62685e]">
+                  Aucune catégorie pour le moment.
                 </div>
-              ))}
+              )}
             </div>
 
             <form
-              onSubmit={handleAddCategory}
+              onSubmit={handleSaveCategory}
               className="rounded-2xl bg-[#faf9f6] border border-[#dedbd3] p-5 space-y-3 h-fit"
             >
-              <h3 className="font-editorial text-[24px]">{t.admin.addCategory}</h3>
+              <h3 className="font-editorial text-[24px]">
+                {editingCatId ? 'Modifier la catégorie' : t.admin.addCategory}
+              </h3>
               <input
                 required
                 placeholder="Nom (FR)"
@@ -1269,12 +1384,52 @@ export function AdminDashboardClient({
                 onChange={(e) => setNewCatAr(e.target.value)}
                 className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3.5 py-2.5 text-[13px]"
               />
-              <button
-                type="submit"
-                className="w-full rounded-full bg-[#263a30] text-white py-2.5 text-[13px] font-semibold"
-              >
-                {t.admin.save}
-              </button>
+              <div className="space-y-2">
+                <input
+                  placeholder="URL image (optionnel)"
+                  value={newCatImg}
+                  onChange={(e) => setNewCatImg(e.target.value)}
+                  className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3.5 py-2.5 text-[13px]"
+                />
+                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#263a30] cursor-pointer">
+                  <Upload className="w-4 h-4" />
+                  <span>{t.admin.uploadImage}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleImageUpload(f, setNewCatImg);
+                    }}
+                  />
+                </label>
+                {newCatImg && (
+                  <img
+                    src={newCatImg}
+                    alt="Aperçu catégorie"
+                    className="w-16 h-16 rounded-xl object-cover border border-[#dedbd3] bg-[#e9e6df]"
+                  />
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={catSaving}
+                  className="flex-1 rounded-full bg-[#263a30] text-white py-2.5 text-[13px] font-semibold disabled:opacity-60"
+                >
+                  {catSaving ? '...' : t.admin.save}
+                </button>
+                {editingCatId && (
+                  <button
+                    type="button"
+                    onClick={resetCategoryForm}
+                    className="rounded-full border border-[#d3d1c7] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#263a30]"
+                  >
+                    Annuler
+                  </button>
+                )}
+              </div>
             </form>
           </div>
         )}
