@@ -15,6 +15,7 @@ import {
   Package,
   Pencil,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   ShoppingBag,
@@ -821,6 +822,122 @@ export function AdminDashboardClient({
     setCategories((prev) => prev.filter((c) => c.id !== cat.id));
     if (editingCatId === cat.id) resetCategoryForm();
     showToast('Catégorie supprimée');
+  };
+
+  const handlePrintOrder = (order: Order) => {
+    const esc = (val: string | number | null | undefined) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const dateStr = new Date(order.created_at).toLocaleString('fr-TN', {
+      timeZone: 'Africa/Tunis',
+    });
+    const statusText = STATUS_LABELS[locale][order.status] ?? order.status;
+    const rowsHtml = (order.items ?? [])
+      .map(
+        (it) => `
+        <tr>
+          <td style="padding:10px 8px;border-bottom:1px solid #dedbd3;">
+            <strong>${esc(it.product_name_fr)}</strong>
+            <div style="font-size:11px;color:#62685e;margin-top:2px;">${esc(it.size)} / ${esc(it.color)} · ${esc(it.product_sku)}</div>
+          </td>
+          <td style="padding:10px 8px;border-bottom:1px solid #dedbd3;text-align:center;">${esc(it.quantity)}</td>
+          <td style="padding:10px 8px;border-bottom:1px solid #dedbd3;text-align:right;white-space:nowrap;">${esc(formatTND(it.unit_price))}</td>
+          <td style="padding:10px 8px;border-bottom:1px solid #dedbd3;text-align:right;white-space:nowrap;"><strong>${esc(formatTND(it.line_total))}</strong></td>
+        </tr>`
+      )
+      .join('');
+
+    const win = window.open('', '_blank', 'width=820,height=920');
+    if (!win) {
+      showToast('Autorisez les fenêtres pop-up pour imprimer.');
+      return;
+    }
+
+    win.document.write(`<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <title>Bon de commande — ${esc(order.order_number)}</title>
+  <style>
+    @page { margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #242822; margin: 0; padding: 24px; background: #fff; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #263a30; padding-bottom: 14px; margin-bottom: 18px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; }
+    .badge { width: 38px; height: 38px; border-radius: 8px; background: #263a30; color: #f6f4e9; font-weight: 700; font-size: 16px; display: inline-flex; align-items: center; justify-content: center; letter-spacing: 0.5px; }
+    .order-no { font-size: 20px; font-weight: 700; margin: 0; color: #263a30; }
+    .meta { font-size: 12px; color: #62685e; margin-top: 4px; }
+    .card { border: 1px solid #dedbd3; background: #f8f6f2; border-radius: 10px; padding: 14px 16px; margin-bottom: 18px; }
+    .card h3 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #405747; }
+    .card p { margin: 4px 0; font-size: 13px; line-height: 1.4; }
+    .phone { font-size: 15px; font-weight: 700; color: #263a30; direction: ltr; display: inline-block; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 13px; }
+    th { background: #efebe3; color: #405747; font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; padding: 9px 8px; text-align: left; }
+    .totals { margin-left: auto; width: 260px; font-size: 13px; }
+    .totals .row { display: flex; justify-content: space-between; padding: 5px 0; }
+    .totals .grand { border-top: 2px solid #263a30; margin-top: 6px; padding-top: 8px; font-size: 16px; font-weight: 700; color: #263a30; }
+    .footer { margin-top: 28px; padding-top: 12px; border-top: 1px dashed #c8c4b8; font-size: 11px; color: #62685e; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <span class="badge">JR</span>
+      <div>
+        <div style="font-size:18px;font-weight:700;color:#263a30;">JR Boutique</div>
+        <div style="font-size:11px;color:#62685e;">Bon de commande · Paiement à la livraison (COD)</div>
+      </div>
+    </div>
+    <div style="text-align:right;">
+      <p class="order-no">${esc(order.order_number)}</p>
+      <div class="meta">${esc(dateStr)}</div>
+      <div class="meta">Statut : <strong>${esc(statusText)}</strong></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>Informations client &amp; livraison</h3>
+    <p><strong>Client :</strong> ${esc(order.customer_name)}</p>
+    <p><strong>Téléphone :</strong> <span class="phone">${esc(order.customer_phone)}</span></p>
+    <p><strong>Adresse :</strong> ${esc(order.governorate_name)}, ${esc(order.city)} — ${esc(order.address)}</p>
+    ${order.note ? `<p><strong>Note :</strong> ${esc(order.note)}</p>` : ''}
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Article</th>
+        <th style="text-align:center;">Qté</th>
+        <th style="text-align:right;">Prix unit.</th>
+        <th style="text-align:right;">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+
+  <div class="totals">
+    <div class="row"><span>Sous-total</span><span>${esc(formatTND(order.subtotal))}</span></div>
+    <div class="row"><span>Livraison</span><span>${esc(formatTND(order.shipping_fee))}</span></div>
+    <div class="row grand"><span>Total à payer</span><span>${esc(formatTND(order.total))}</span></div>
+  </div>
+
+  <div class="footer">Merci pour votre confiance — JR Boutique Tunisie</div>
+  <script>
+    window.addEventListener('load', () => {
+      window.focus();
+      window.print();
+    });
+  </script>
+</body>
+</html>`);
+    win.document.close();
   };
 
   const resetLookForm = (nextCount?: number) => {
@@ -2044,6 +2161,23 @@ export function AdminDashboardClient({
               <div className="flex justify-between"><span>Sous-total</span><span>{formatTND(selectedOrder.subtotal)}</span></div>
               <div className="flex justify-between"><span>Livraison</span><span>{formatTND(selectedOrder.shipping_fee)}</span></div>
               <div className="flex justify-between font-bold text-[#263a30] text-[16px]"><span>Total</span><span>{formatTND(selectedOrder.total)}</span></div>
+            </div>
+            <div className="pt-2 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => handlePrintOrder(selectedOrder)}
+                className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#263a30] hover:bg-[#3b5544] text-white py-2.5 text-[13px] font-semibold transition-colors"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Imprimer</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedOrder(null)}
+                className="rounded-full border border-[#d7d5cc] bg-white hover:bg-[#efede6] px-5 py-2.5 text-[13px] font-semibold text-[#263a30] transition-colors"
+              >
+                {t.nav.close}
+              </button>
             </div>
           </div>
         </div>
