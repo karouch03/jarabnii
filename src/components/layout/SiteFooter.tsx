@@ -83,11 +83,6 @@ export function SiteFooter() {
                 {t.cart.checkout}
               </Link>
             </li>
-            <li>
-              <Link href="/admin" className="text-[#b9c6b6] hover:text-white hover:underline underline-offset-4 text-[12px]">
-                {t.nav.admin}
-              </Link>
-            </li>
           </ul>
         </div>
 

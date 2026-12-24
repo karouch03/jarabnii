@@ -152,14 +152,6 @@ export function SiteHeader() {
                 >
                   {t.cart.checkout}
                 </Link>
-                <div className="my-3 border-t border-[#dedbd3]" />
-                <Link
-                  href="/admin"
-                  onClick={() => setMobileOpen(false)}
-                  className="py-2.5 px-3 rounded-xl text-[14px] text-[#62685e] hover:bg-[#efebe3]"
-                >
-                  {t.nav.admin}
-                </Link>
               </nav>
               <div className="mt-auto pt-4 border-t border-[#dedbd3] text-xs text-[#62685e] leading-relaxed">
                 {t.footer.currencyNote}
