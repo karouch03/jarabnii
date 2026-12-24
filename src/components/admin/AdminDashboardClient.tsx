@@ -705,6 +705,43 @@ export function AdminDashboardClient({
     }
   };
 
+  const handleDeleteProduct = async (p: Product) => {
+    if (
+      !window.confirm(
+        `Supprimer définitivement "${p.name_fr}" de la boutique et de la base de données ?`
+      )
+    ) {
+      return;
+    }
+    if (supabaseConnected) {
+      const supabase = createClient();
+      if (!supabase) {
+        showToast('Connexion indisponible');
+        return;
+      }
+      const { error } = await supabase.from('products').delete().eq('id', p.id);
+      if (error) {
+        if (error.code === '23503') {
+          showToast(
+            'Ce produit est lié à des commandes existantes. Utilisez « Masquer » à la place.'
+          );
+        } else {
+          showToast(error.message);
+        }
+        return;
+      }
+    }
+    setProducts((prev) => prev.filter((item) => item.id !== p.id));
+    setLooks((prev) =>
+      prev.map((l) => ({
+        ...l,
+        items: (l.items ?? []).filter((it) => it.product_id !== p.id),
+      }))
+    );
+    if (editingProduct?.id === p.id) setEditingProduct(null);
+    showToast('Produit supprimé');
+  };
+
   const resetCategoryForm = () => {
     setEditingCatId(null);
     setNewCatFr('');
@@ -1634,6 +1671,16 @@ export function AdminDashboardClient({
                       >
                         {p.is_active ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                         <span>{p.is_active ? t.admin.hide : t.admin.show}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProduct(p)}
+                        title="Supprimer"
+                        aria-label={`Supprimer ${p.name_fr}`}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#e3c7c4] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#9f3126] hover:bg-[#fbeeed] transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Supprimer</span>
                       </button>
                     </div>
                   </div>
