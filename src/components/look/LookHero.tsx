@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import type { Look, Product } from '@/types/database';
 import { pickLocalized } from '@/types/database';
@@ -11,6 +11,8 @@ import { useCart } from '@/contexts/CartContext';
 import { formatTND, getPrimaryImage } from '@/lib/data/store-utils';
 import { LookRenderer } from './LookRenderer';
 import { ProductQuickView } from '@/components/catalog/ProductQuickView';
+
+const EASE = [0.22, 1, 0.36, 1] as const;
 
 export function LookHero({ looks }: { looks: Look[] }) {
   const { locale, isRtl, t } = useLanguage();
@@ -23,6 +25,7 @@ export function LookHero({ looks }: { looks: Look[] }) {
   const items = activeLook.items ?? [];
   const totalCount = String(looks.length).padStart(2, '0');
   const currentNum = String(index + 1).padStart(2, '0');
+  const progressPct = ((index + 1) / looks.length) * 100;
 
   const lookName = pickLocalized(
     locale,
@@ -81,50 +84,91 @@ export function LookHero({ looks }: { looks: Look[] }) {
 
   return (
     <>
-      <section className="bg-[#efebe3] border-b border-[#dedbd3]">
-        <div className="max-w-[1800px] mx-auto grid grid-cols-1 md:grid-cols-[32%_40%_28%] md:min-h-[540px] md:h-[clamp(520px,43vw,660px)] overflow-hidden">
+      <section className="relative bg-[#efebe3] border-b border-[#dedbd3] overflow-hidden">
+        {/* Soft editorial ambient lighting */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-32 start-[18%] w-[520px] h-[520px] rounded-full bg-[radial-gradient(circle,rgba(89,119,89,0.11)_0%,transparent_70%)] blur-2xl"
+        />
+
+        <div className="max-w-[1800px] mx-auto grid grid-cols-1 md:grid-cols-[32%_40%_28%] md:min-h-[560px] md:h-[clamp(540px,45vw,690px)] relative">
           {/* Left Editorial Intro */}
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="px-5 py-7 sm:py-10 md:py-0 md:ps-[12%] md:pe-6 flex flex-col items-start justify-center relative z-10"
-          >
-            <div className="inline-flex items-center gap-2 text-[10px] font-bold tracking-[1.5px] uppercase text-[#405747]">
+          <div className="px-5 py-8 sm:py-11 md:py-0 md:ps-[12%] md:pe-6 flex flex-col items-start justify-center relative z-10">
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.5, ease: EASE }}
+              className="inline-flex items-center gap-2.5 text-[10px] font-bold tracking-[1.6px] uppercase text-[#405747]"
+            >
               <span className="eyebrow-dot" />
               <span>{t.hero.edition}</span>
-            </div>
+            </motion.div>
 
-            <h1 className="font-editorial font-normal text-[44px] sm:text-[56px] lg:text-[clamp(52px,5vw,82px)] leading-[0.98] tracking-[-0.04em] text-[#242822] mt-5 mb-4">
+            <motion.h1
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.08, ease: EASE }}
+              className="font-editorial font-normal text-[46px] sm:text-[58px] lg:text-[clamp(54px,5.2vw,86px)] leading-[0.96] tracking-[-0.04em] text-[#242822] mt-5 mb-4"
+            >
               {t.hero.titleStart}
               <br />
               {t.hero.titleAccent ? `${t.hero.titleAccent} ` : ''}
-              <em className="font-normal italic text-[#405747]">{t.hero.titleItalic}</em>
-            </h1>
-
-            <p className="text-[#50574d] text-[14px] sm:text-[15px] lg:text-[clamp(14px,1.15vw,17px)] leading-[1.55] max-w-[330px] mb-6">
-              {t.hero.subtitle}
-            </p>
-
-            <div className="flex flex-row md:flex-col items-center md:items-start gap-4 md:gap-3.5">
-              <Link
-                href="/boutique"
-                className="inline-flex items-center justify-center gap-3 bg-[#263a30] hover:bg-[#3b5544] text-white rounded-full px-5 py-3 sm:px-6 sm:py-3.5 text-[13px] sm:text-[14px] font-semibold transition-all hover:-translate-y-[1px]"
+              <motion.em
+                initial={{ opacity: 0, x: isRtl ? 14 : -14 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.75, delay: 0.2, ease: EASE }}
+                className="font-normal italic text-[#405747] inline-block"
               >
-                <span>{t.hero.discover}</span>
-                <ArrowIcon className="w-4 h-4" strokeWidth={2} />
-              </Link>
+                {t.hero.titleItalic}
+              </motion.em>
+            </motion.h1>
+
+            <motion.p
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.65, delay: 0.22, ease: EASE }}
+              className="text-[#50574d] text-[14px] sm:text-[15px] lg:text-[clamp(14px,1.15vw,17px)] leading-[1.6] max-w-[330px] mb-7"
+            >
+              {t.hero.subtitle}
+            </motion.p>
+
+            <motion.div
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.6, delay: 0.32, ease: EASE }}
+              className="flex flex-row md:flex-col items-center md:items-start gap-4 md:gap-3.5"
+            >
+              <motion.div whileHover={{ y: -2 }} whileTap={{ scale: 0.97 }}>
+                <Link
+                  href="/boutique"
+                  className="btn-sheen group inline-flex items-center justify-center gap-3 bg-[#263a30] hover:bg-[#3b5544] text-white rounded-full px-6 py-3.5 text-[13px] sm:text-[14px] font-semibold shadow-[0_14px_30px_-14px_rgba(38,58,48,0.55)] transition-colors"
+                >
+                  <span>{t.hero.discover}</span>
+                  <ArrowIcon
+                    className={`w-4 h-4 transition-transform duration-300 ${
+                      isRtl ? 'group-hover:-translate-x-1' : 'group-hover:translate-x-1'
+                    }`}
+                    strokeWidth={2}
+                  />
+                </Link>
+              </motion.div>
               <Link
                 href="/look"
                 className="text-[13px] font-semibold text-[#405747] underline underline-offset-4 hover:text-[#263a30] transition-colors"
               >
                 {t.hero.explore}
               </Link>
-            </div>
-          </motion.div>
+            </motion.div>
+          </div>
 
           {/* Center Look Stage */}
-          <div className="relative flex items-center justify-center h-[460px] sm:h-[520px] md:h-full bg-[linear-gradient(180deg,#e5e1dc,#f1efeb)] overflow-hidden">
+          <div className="relative flex items-center justify-center h-[470px] sm:h-[530px] md:h-full bg-[linear-gradient(180deg,#e4e0da_0%,#efede8_55%,#f6f4ef_100%)] overflow-hidden">
+            {/* Soft spotlight behind model */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-[8%] mx-auto w-[72%] h-[78%] rounded-full bg-[radial-gradient(circle,rgba(255,255,255,0.65)_0%,transparent_72%)]"
+            />
+
             <LookRenderer
               look={activeLook}
               mode="photo"
@@ -132,35 +176,54 @@ export function LookHero({ looks }: { looks: Look[] }) {
               onSelectItem={(item) => item.product && setSelectedProduct(item.product)}
             />
 
-            <span className="absolute top-4 start-4 border border-[#bcb9b0] bg-[#faf9f6]/85 backdrop-blur-sm rounded-full px-3 py-1.5 text-[10px] tracking-[1.3px] font-bold text-[#242822]">
+            <motion.span
+              key={activeLook.code}
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.35, ease: EASE }}
+              className="absolute top-4 start-4 border border-[#bcb9b0]/80 bg-[#faf9f6]/88 backdrop-blur-md rounded-full px-3.5 py-1.5 text-[10px] tracking-[1.4px] font-bold text-[#242822] shadow-sm"
+            >
               {activeLook.code}
-            </span>
+            </motion.span>
 
-            <div className="absolute bottom-4 start-4 flex items-center gap-2 bg-[#faf9f6]/92 backdrop-blur-sm border border-[#ddd9d1] rounded-full p-1.5 shadow-sm" dir="ltr">
-              <button
-                type="button"
-                onClick={() => go(-1)}
-                aria-label={t.hero.prevLook}
-                className="w-7 h-7 rounded-full grid place-items-center bg-[#e9e7df] hover:bg-[#dcd8ce] text-[#242822] transition-colors"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="text-[11px] font-bold tracking-[1px] px-1 text-[#242822] tabular-nums">
-                {currentNum} / {totalCount}
-              </span>
-              <button
-                type="button"
-                onClick={() => go(1)}
-                aria-label={t.hero.nextLook}
-                className="w-7 h-7 rounded-full grid place-items-center bg-[#e9e7df] hover:bg-[#dcd8ce] text-[#242822] transition-colors"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
+            {/* Navigation Pill + Live Progress Bar */}
+            <div className="absolute bottom-4 start-4 flex flex-col gap-2" dir="ltr">
+              <div className="flex items-center gap-2 bg-[#faf9f6]/92 backdrop-blur-md border border-[#ddd9d1] rounded-full p-1.5 shadow-[0_10px_28px_-12px_rgba(36,40,34,0.3)]">
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.88 }}
+                  onClick={() => go(-1)}
+                  aria-label={t.hero.prevLook}
+                  className="w-7 h-7 rounded-full grid place-items-center bg-[#e9e7df] hover:bg-[#263a30] hover:text-white text-[#242822] transition-colors"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </motion.button>
+                <span className="text-[11px] font-bold tracking-[1px] px-1.5 text-[#242822] tabular-nums">
+                  {currentNum} / {totalCount}
+                </span>
+                <motion.button
+                  type="button"
+                  whileTap={{ scale: 0.88 }}
+                  onClick={() => go(1)}
+                  aria-label={t.hero.nextLook}
+                  className="w-7 h-7 rounded-full grid place-items-center bg-[#e9e7df] hover:bg-[#263a30] hover:text-white text-[#242822] transition-colors"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </motion.button>
+              </div>
+              <div className="w-full h-[3px] rounded-full bg-[#d7d3c8]/80 overflow-hidden">
+                <motion.div
+                  className="h-full rounded-full bg-[#263a30]"
+                  initial={false}
+                  animate={{ width: `${progressPct}%` }}
+                  transition={{ duration: 0.45, ease: EASE }}
+                />
+              </div>
             </div>
           </div>
 
           {/* Right Look Panel */}
-          <aside className="bg-[#f4f1ea] px-5 py-6 md:px-6 lg:px-9 flex flex-col justify-center">
+          <aside className="bg-[#f4f1ea] px-5 py-6 md:px-6 lg:px-9 flex flex-col justify-center relative z-10 border-s border-[#dedbd3]/60">
             <div className="flex items-center justify-between mb-1.5">
               <span className="inline-flex items-center gap-2 text-[9px] font-bold tracking-[1.5px] uppercase text-[#405747]">
                 <span className="eyebrow-dot" />
@@ -171,58 +234,77 @@ export function LookHero({ looks }: { looks: Look[] }) {
               </span>
             </div>
 
-            <h2 className="font-editorial font-normal text-[28px] lg:text-[34px] leading-tight tracking-[-0.5px] text-[#242822]">
-              {lookName}
-            </h2>
-            <p className="text-[13px] text-[#64695e] leading-snug mt-1 mb-4">
-              {t.hero.lookDesc}
-            </p>
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeLook.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                transition={{ duration: 0.32, ease: EASE }}
+              >
+                <h2 className="font-editorial font-normal text-[28px] lg:text-[34px] leading-tight tracking-[-0.5px] text-[#242822]">
+                  {lookName}
+                </h2>
+                <p className="text-[13px] text-[#64695e] leading-snug mt-1 mb-4">
+                  {t.hero.lookDesc}
+                </p>
 
-            <div className="grid grid-cols-3 md:grid-cols-1 gap-2">
-              {items.map((item) => {
-                const p = item.product;
-                if (!p) return null;
-                const pName = pickLocalized(locale, p.name_fr, p.name_en, p.name_ar);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setSelectedProduct(p)}
-                    className="group bg-[#faf9f6] border border-[#dedbd2] hover:border-[#536e57] rounded-[12px] flex flex-col md:flex-row items-start md:items-center gap-2 md:gap-2.5 p-2 text-start w-full transition-colors"
-                  >
-                    <img
-                      src={getPrimaryImage(p)}
-                      alt={pName}
-                      className="w-full h-[68px] md:w-[46px] md:h-[52px] rounded-[7px] object-cover bg-[#e5e1d9] shrink-0"
-                    />
-                    <span className="flex-1 min-w-0 w-full">
-                      <span className="block text-[11px] md:text-[13px] font-bold text-[#242822] leading-tight truncate">
-                        {pName}
-                      </span>
-                      <span className="block text-[10px] md:text-[11px] text-[#656b60] mt-1">
-                        {formatTND(p.price)}
-                      </span>
-                    </span>
-                    <span className="hidden md:grid w-6 h-6 rounded-full border border-[#d6d8ce] group-hover:bg-[#263a30] group-hover:text-white group-hover:border-[#263a30] place-items-center shrink-0 transition-colors">
-                      <Plus className="w-3.5 h-3.5" strokeWidth={1.8} />
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                <div className="grid grid-cols-3 md:grid-cols-1 gap-2.5">
+                  {items.map((item, idx) => {
+                    const p = item.product;
+                    if (!p) return null;
+                    const pName = pickLocalized(locale, p.name_fr, p.name_en, p.name_ar);
+                    return (
+                      <motion.button
+                        key={item.id}
+                        type="button"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ duration: 0.32, delay: idx * 0.06, ease: EASE }}
+                        whileHover={{ y: -2, scale: 1.01 }}
+                        whileTap={{ scale: 0.985 }}
+                        onClick={() => setSelectedProduct(p)}
+                        className="group bg-[#faf9f6] border border-[#dedbd2] hover:border-[#263a30]/60 rounded-[14px] flex flex-col md:flex-row items-start md:items-center gap-2 md:gap-3 p-2.5 text-start w-full shadow-[0_1px_2px_rgba(36,40,34,0.03)] hover:shadow-[0_12px_26px_-14px_rgba(38,58,48,0.28)] transition-all"
+                      >
+                        <img
+                          src={getPrimaryImage(p)}
+                          alt={pName}
+                          className="w-full h-[68px] md:w-[48px] md:h-[54px] rounded-[9px] object-cover bg-[#e5e1d9] shrink-0 transition-transform duration-300 group-hover:scale-105"
+                        />
+                        <span className="flex-1 min-w-0 w-full">
+                          <span className="block text-[11px] md:text-[13px] font-bold text-[#242822] leading-tight truncate">
+                            {pName}
+                          </span>
+                          <span className="block text-[10px] md:text-[11px] text-[#656b60] mt-1 tabular-nums">
+                            {formatTND(p.price)}
+                          </span>
+                        </span>
+                        <span className="hidden md:grid w-7 h-7 rounded-full border border-[#d6d8ce] group-hover:bg-[#263a30] group-hover:text-white group-hover:border-[#263a30] group-hover:rotate-90 place-items-center shrink-0 transition-all duration-300">
+                          <Plus className="w-3.5 h-3.5" strokeWidth={1.9} />
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </div>
+              </motion.div>
+            </AnimatePresence>
 
             <div className="flex items-center justify-between text-[13px] mt-4 mb-2.5 text-[#50574d]">
               <span>{t.hero.lookTotal}</span>
-              <strong className="text-[#242822] text-[14px]">{formatTND(lookTotal)}</strong>
+              <strong className="text-[#242822] text-[15px] tabular-nums">
+                {formatTND(lookTotal)}
+              </strong>
             </div>
 
-            <button
+            <motion.button
               type="button"
+              whileHover={{ y: -1.5 }}
+              whileTap={{ scale: 0.975 }}
               onClick={handleAddFullLook}
-              className="w-full rounded-full bg-[#263a30] hover:bg-[#3b5544] text-white py-3 text-[13px] font-semibold transition-colors"
+              className="btn-sheen w-full rounded-full bg-[#263a30] hover:bg-[#3b5544] text-white py-3.5 text-[13px] font-semibold shadow-[0_12px_26px_-14px_rgba(38,58,48,0.6)] transition-colors"
             >
               {t.hero.addLook}
-            </button>
+            </motion.button>
           </aside>
         </div>
       </section>
