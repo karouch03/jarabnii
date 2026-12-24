@@ -228,6 +228,7 @@ export function AdminDashboardClient({
   const [newLookImg, setNewLookImg] = useState('/images/looks/black.webp');
   const [newLookModelUrl, setNewLookModelUrl] = useState('');
   const [newLookItems, setNewLookItems] = useState<Record<string, { x: number; y: number }>>({});
+  const [activeHotspotProductId, setActiveHotspotProductId] = useState<string | null>(null);
   const [lookSaving, setLookSaving] = useState(false);
 
   const kpis = useMemo(() => {
@@ -824,6 +825,7 @@ export function AdminDashboardClient({
 
   const resetLookForm = (nextCount?: number) => {
     setEditingLookId(null);
+    setActiveHotspotProductId(null);
     setNewLookFr('');
     setNewLookImg('/images/looks/black.webp');
     setNewLookModelUrl('');
@@ -848,6 +850,7 @@ export function AdminDashboardClient({
       mappedItems[it.product_id] = { x: it.hotspot_x, y: it.hotspot_y };
     });
     setNewLookItems(mappedItems);
+    setActiveHotspotProductId(look.items?.[0]?.product_id ?? null);
   };
 
   const handleDeleteLook = async (look: Look) => {
@@ -1784,7 +1787,7 @@ export function AdminDashboardClient({
                 onChange={(e) => setNewLookModelUrl(e.target.value)}
                 className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3.5 py-2.5 text-[13px]"
               />
-              <div className="flex items-center gap-3">
+              <div className="space-y-2">
                 <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#263a30] cursor-pointer">
                   <Upload className="w-4 h-4" />
                   <span>{t.admin.uploadImage}</span>
@@ -1798,48 +1801,130 @@ export function AdminDashboardClient({
                     }}
                   />
                 </label>
+
                 {newLookImg && (
-                  <img
-                    src={newLookImg}
-                    alt="Aperçu look"
-                    className="w-12 h-12 rounded-lg object-cover border border-[#dedbd3] bg-[#e9e6df]"
-                  />
+                  <div className="space-y-1.5">
+                    <p className="text-[11px] text-[#50574d]">
+                      {activeHotspotProductId
+                        ? `Cliquez sur la photo pour placer « ${
+                            products.find((p) => p.id === activeHotspotProductId)?.name_fr ?? 'article'
+                          } »`
+                        : 'Cochez un article puis cliquez sur la photo pour placer le point.'}
+                    </p>
+                    <div
+                      role="application"
+                      aria-label="Placement visuel des points du look"
+                      onClick={(e) => {
+                        const checkedIds = Object.keys(newLookItems);
+                        const targetId =
+                          activeHotspotProductId && newLookItems[activeHotspotProductId]
+                            ? activeHotspotProductId
+                            : checkedIds[checkedIds.length - 1];
+                        if (!targetId) {
+                          showToast('Cochez d’abord un article ci-dessous.');
+                          return;
+                        }
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        const x = Math.round(Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100)));
+                        const y = Math.round(Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100)));
+                        setNewLookItems((prev) => ({ ...prev, [targetId]: { x, y } }));
+                        setActiveHotspotProductId(targetId);
+                      }}
+                      className="relative w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[linear-gradient(180deg,#e5e1dc,#f1efeb)] border border-[#dedbd3] cursor-crosshair select-none"
+                    >
+                      <img
+                        src={newLookImg}
+                        alt="Aperçu look"
+                        draggable={false}
+                        className="w-full h-full object-contain object-center pointer-events-none"
+                      />
+                      {Object.entries(newLookItems).map(([productId, point], idx) => {
+                        const prod = products.find((p) => p.id === productId);
+                        const isSelected = activeHotspotProductId === productId;
+                        return (
+                          <button
+                            key={productId}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveHotspotProductId(productId);
+                            }}
+                            title={prod?.name_fr ?? `Article ${idx + 1}`}
+                            style={{ left: `${point.x}%`, top: `${point.y}%` }}
+                            className={`absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full grid place-items-center text-[11px] font-bold border transition-transform z-10 ${
+                              isSelected
+                                ? 'bg-[#263a30] text-white border-white scale-115 shadow-[0_0_0_5px_rgba(38,58,48,0.28)]'
+                                : 'bg-[#faf9f6] text-[#263a30] border-[#263a30] shadow-md hover:scale-110'
+                            }`}
+                          >
+                            {idx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 )}
               </div>
+
               <fieldset className="space-y-2">
                 <legend className="text-[13px] font-semibold">{labels.lookItems}</legend>
-                {products.filter((p) => p.is_active).map((p) => (
-                  <div key={p.id} className="text-[12px]">
-                    <label className="flex items-center gap-2">
-                      <input type="checkbox" checked={Boolean(newLookItems[p.id])}
-                        onChange={(e) => {
-                          const checked = e.target.checked;
-                          setNewLookItems((prev) => {
-                            const next = { ...prev };
-                            if (checked) next[p.id] = { x: 50, y: 50 };
-                            else delete next[p.id];
-                            return next;
-                          });
-                        }} />
-                      {p.name_fr}
-                    </label>
-                    {newLookItems[p.id] && (
-                      <div className="flex gap-2 mt-1">
-                        {(['x', 'y'] as const).map((axis) => (
-                          <label key={axis} className="flex items-center gap-1">
-                            {axis.toUpperCase()} %
-                            <input type="number" min={0} max={100} required value={newLookItems[p.id][axis]}
-                              className="w-16 border rounded px-1"
-                              onChange={(e) => {
-                                const value = Math.min(100, Math.max(0, Number(e.target.value)));
-                                setNewLookItems((prev) => ({ ...prev, [p.id]: { ...prev[p.id], [axis]: value } }));
-                              }} />
-                          </label>
-                        ))}
+                {products.filter((p) => p.is_active).map((p) => {
+                  const point = newLookItems[p.id];
+                  const isPlacing = activeHotspotProductId === p.id && Boolean(point);
+                  const pinIndex = Object.keys(newLookItems).indexOf(p.id);
+                  return (
+                    <div
+                      key={p.id}
+                      className={`text-[12px] rounded-xl border px-2.5 py-2 transition-colors ${
+                        isPlacing ? 'border-[#263a30] bg-[#edf2ed]' : 'border-[#e4e1d9] bg-white'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 min-w-0 cursor-pointer flex-1">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(point)}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setNewLookItems((prev) => {
+                                const next = { ...prev };
+                                if (checked) next[p.id] = { x: 50, y: 50 };
+                                else delete next[p.id];
+                                return next;
+                              });
+                              if (checked) setActiveHotspotProductId(p.id);
+                              else if (activeHotspotProductId === p.id) setActiveHotspotProductId(null);
+                            }}
+                          />
+                          {pinIndex >= 0 && (
+                            <span className="w-5 h-5 rounded-full bg-[#263a30] text-white text-[10px] font-bold grid place-items-center shrink-0">
+                              {pinIndex + 1}
+                            </span>
+                          )}
+                          <span className="truncate font-medium">{p.name_fr}</span>
+                        </label>
+                        {point && (
+                          <button
+                            type="button"
+                            onClick={() => setActiveHotspotProductId(p.id)}
+                            className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold shrink-0 transition-colors ${
+                              isPlacing
+                                ? 'bg-[#263a30] text-white'
+                                : 'bg-[#efede6] text-[#263a30] hover:bg-[#e1ded4]'
+                            }`}
+                          >
+                            {isPlacing ? 'Cliquez photo' : 'Placer'}
+                          </button>
+                        )}
                       </div>
-                    )}
-                  </div>
-                ))}
+                      {point && (
+                        <p className="text-[10px] text-[#62685e] mt-1 ps-6 tabular-nums">
+                          Position : X {point.x}% · Y {point.y}%
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
               </fieldset>
               <div className="flex items-center gap-2">
                 <button
