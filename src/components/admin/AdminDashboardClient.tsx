@@ -208,9 +208,9 @@ export function AdminDashboardClient({
   const [pPrice, setPPrice] = useState('');
   const [pComparePrice, setPComparePrice] = useState('');
   const [pCatId, setPCatId] = useState(categories[0]?.id ?? 'cat-clothes');
-  const [pImgUrl, setPImgUrl] = useState('/images/products/tee.webp');
+  const [pImages, setPImages] = useState<Array<{ url: string; color: string }>>([{ url: '', color: '' }]);
   const [pSizes, setPSizes] = useState('S,M,L,XL');
-  const [pColor, setPColor] = useState('Noir');
+  const [pColors, setPColors] = useState<Array<{ name: string; hex: string }>>([{ name: 'Noir', hex: '#263a30' }]);
   const [pStock, setPStock] = useState('10');
 
   // Form state for new / editing category
@@ -438,9 +438,9 @@ export function AdminDashboardClient({
     setPPrice('79');
     setPComparePrice('');
     setPCatId(categories[0]?.id ?? 'cat-clothes');
-    setPImgUrl('/images/products/tee.webp');
+    setPImages([{ url: '', color: '' }]);
     setPSizes('S,M,L,XL');
-    setPColor('Noir');
+    setPColors([{ name: 'Noir', hex: '#263a30' }]);
     setPStock('10');
     setCreatingProduct(true);
   };
@@ -455,7 +455,11 @@ export function AdminDashboardClient({
     setPPrice(String(p.price));
     setPComparePrice(p.compare_at_price ? String(p.compare_at_price) : '');
     setPCatId(p.category_id);
-    setPImgUrl(getPrimaryImage(p));
+    const existingImages = (p.images ?? [])
+      .slice()
+      .sort((a, b) => (a.is_primary === b.is_primary ? a.sort_order - b.sort_order : a.is_primary ? -1 : 1))
+      .map((im) => ({ url: im.url, color: im.color ?? '' }));
+    setPImages(existingImages.length ? existingImages : [{ url: getPrimaryImage(p), color: '' }]);
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -464,7 +468,12 @@ export function AdminDashboardClient({
     const compareNum = pComparePrice ? Number(pComparePrice) : null;
     if (!pNameFr.trim() || Number.isNaN(priceNum) || priceNum < 0) return;
 
+    const validImages = pImages
+      .map((im) => ({ url: im.url.trim(), color: im.color.trim() }))
+      .filter((im) => Boolean(im.url));
+
     if (editingProduct) {
+      const now = new Date().toISOString();
       const updated: Product = {
         ...editingProduct,
         name_fr: pNameFr.trim(),
@@ -474,10 +483,18 @@ export function AdminDashboardClient({
         compare_at_price: compareNum,
         category_id: pCatId,
         category: categories.find((c) => c.id === pCatId),
-        images: editingProduct.images?.length
-          ? editingProduct.images.map((im, i, list) =>
-              (im.is_primary || (!list.some((image) => image.is_primary) && i === 0)) ? { ...im, url: pImgUrl } : im)
-          : [],
+        images: validImages.map((im, i) => ({
+          id: editingProduct.images?.[i]?.id ?? `img-${editingProduct.id}-${i + 1}`,
+          product_id: editingProduct.id,
+          url: im.url,
+          alt_fr: pNameFr.trim(),
+          alt_en: pNameEn.trim() || pNameFr.trim(),
+          alt_ar: pNameAr.trim() || pNameFr.trim(),
+          color: im.color || null,
+          sort_order: i + 1,
+          is_primary: i === 0,
+          created_at: now,
+        })),
       };
       if (supabaseConnected) {
         const supabase = createClient();
@@ -500,22 +517,36 @@ export function AdminDashboardClient({
           showToast(error.message);
           return;
         }
-        const primary = editingProduct.images?.find((image) => image.is_primary) ?? editingProduct.images?.[0];
-        if (pImgUrl && pImgUrl !== primary?.url) {
-          const result = primary
-            ? await supabase.from('product_images').update({ url: pImgUrl }).eq('id', primary.id)
-            : await supabase.from('product_images').insert({
-                product_id: editingProduct.id, url: pImgUrl, is_primary: true, sort_order: 1,
-              }).select().single();
-          if (result.error) {
-            showToast('Produit modifié, image non enregistrée : ' + result.error.message);
+        const { error: deleteImgError } = await supabase
+          .from('product_images')
+          .delete()
+          .eq('product_id', editingProduct.id);
+        if (deleteImgError) {
+          showToast('Produit modifié, erreur images : ' + deleteImgError.message);
+          router.refresh();
+          return;
+        }
+        if (validImages.length > 0) {
+          const { data: savedImages, error: insertImgError } = await supabase
+            .from('product_images')
+            .insert(
+              validImages.map((im, i) => ({
+                product_id: editingProduct.id,
+                url: im.url,
+                color: im.color || null,
+                is_primary: i === 0,
+                sort_order: i + 1,
+              }))
+            )
+            .select();
+          if (insertImgError) {
+            showToast('Produit modifié, images non enregistrées : ' + insertImgError.message);
             router.refresh();
             return;
           }
-          if (!primary && result.data) updated.images = [result.data];
-          else updated.images = (editingProduct.images ?? []).map((image) =>
-            image.id === primary?.id ? { ...image, url: pImgUrl } : image
-          );
+          updated.images = savedImages ?? [];
+        } else {
+          updated.images = [];
         }
       }
       setProducts((prev) => prev.map((p) => (p.id === editingProduct.id ? updated : p)));
@@ -527,16 +558,28 @@ export function AdminDashboardClient({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-      if (!sizeList.length || new Set(sizeList).size !== sizeList.length ||
-          !Number.isInteger(Number(pStock)) || Number(pStock) < 0) {
-        showToast('Vérifiez les tailles et le stock.');
+      const colorList = pColors
+        .map((c) => ({ name: c.name.trim(), hex: c.hex || '#263a30' }))
+        .filter((c) => Boolean(c.name));
+      const uniqueColorNames = new Set(colorList.map((c) => c.name.toLowerCase()));
+      if (
+        !sizeList.length ||
+        new Set(sizeList).size !== sizeList.length ||
+        !colorList.length ||
+        uniqueColorNames.size !== colorList.length ||
+        !Number.isInteger(Number(pStock)) ||
+        Number(pStock) < 0
+      ) {
+        showToast('Vérifiez les tailles, les couleurs (sans doublons) et le stock.');
         return;
       }
       const stockNum = Number(pStock);
       const now = new Date().toISOString();
+      const baseSku = pSku.trim() || `JRB-${Date.now()}`;
+      const imagesToSave = validImages.length > 0 ? validImages : [{ url: '/images/products/tee.webp', color: '' }];
       const created: Product = {
         id,
-        sku: pSku.trim() || `JRB-${Date.now()}`,
+        sku: baseSku,
         slug: `${slugify(pNameFr)}-${String(Date.now()).slice(-4)}`,
         category_id: pCatId,
         category: categories.find((c) => c.id === pCatId),
@@ -558,34 +601,38 @@ export function AdminDashboardClient({
         sort_order: products.length + 1,
         created_at: now,
         updated_at: now,
-        images: [
-          {
-            id: `img-${id}-1`,
-            product_id: id,
-            url: pImgUrl,
-            alt_fr: pNameFr,
-            alt_en: pNameEn,
-            alt_ar: pNameAr,
-            color: pColor,
-            sort_order: 1,
-            is_primary: true,
-            created_at: now,
-          },
-        ],
-        variants: sizeList.map((sz) => ({
-          id: `var-${id}-${sz}`,
+        images: imagesToSave.map((im, i) => ({
+          id: `img-${id}-${i + 1}`,
           product_id: id,
-          sku: `${pSku}-${sz}`,
-          size: sz,
-          color: pColor || 'Noir',
-          color_hex: '#263a30',
-          stock: stockNum,
-          low_stock_threshold: 3,
-          price_override: null,
-          is_active: true,
+          url: im.url,
+          alt_fr: pNameFr.trim(),
+          alt_en: pNameEn.trim() || pNameFr.trim(),
+          alt_ar: pNameAr.trim() || pNameFr.trim(),
+          color: im.color || null,
+          sort_order: i + 1,
+          is_primary: i === 0,
           created_at: now,
-          updated_at: now,
         })),
+        variants: colorList.flatMap((col) =>
+          sizeList.map((sz) => {
+            const colorCode = slugify(col.name).toUpperCase() || 'COL';
+            const variantSku = colorList.length > 1 ? `${baseSku}-${colorCode}-${sz}` : `${baseSku}-${sz}`;
+            return {
+              id: `var-${id}-${colorCode}-${sz}`,
+              product_id: id,
+              sku: variantSku,
+              size: sz,
+              color: col.name,
+              color_hex: col.hex,
+              stock: stockNum,
+              low_stock_threshold: 3,
+              price_override: null,
+              is_active: true,
+              created_at: now,
+              updated_at: now,
+            };
+          })
+        ),
       };
 
       if (supabaseConnected) {
@@ -612,23 +659,32 @@ export function AdminDashboardClient({
             return;
           }
           created.id = inserted.id;
-          const { data: savedImage, error: imageError } = await supabase.from('product_images').insert({
-            product_id: inserted.id,
-            url: pImgUrl,
-            is_primary: true,
-            sort_order: 1,
-          }).select().single();
-          const { data: savedVariants, error: variantError } = await supabase.from('product_variants').insert(
-            (created.variants ?? []).map((v) => ({
-              product_id: inserted.id,
-              sku: v.sku,
-              size: v.size,
-              color: v.color,
-              color_hex: v.color_hex,
-              stock: v.stock,
-            }))
-          ).select();
-          created.images = savedImage ? [savedImage] : [];
+          const { data: savedImages, error: imageError } = await supabase
+            .from('product_images')
+            .insert(
+              imagesToSave.map((im, i) => ({
+                product_id: inserted.id,
+                url: im.url,
+                color: im.color || null,
+                is_primary: i === 0,
+                sort_order: i + 1,
+              }))
+            )
+            .select();
+          const { data: savedVariants, error: variantError } = await supabase
+            .from('product_variants')
+            .insert(
+              (created.variants ?? []).map((v) => ({
+                product_id: inserted.id,
+                sku: v.sku,
+                size: v.size,
+                color: v.color,
+                color_hex: v.color_hex,
+                stock: v.stock,
+              }))
+            )
+            .select();
+          created.images = savedImages ?? [];
           created.variants = savedVariants ?? [];
           if (imageError || variantError) {
             setProducts((prev) => [{ ...created }, ...prev]);
@@ -1739,49 +1795,225 @@ export function AdminDashboardClient({
               />
             </div>
             {!editingProduct && (
-              <div className="grid grid-cols-3 gap-2">
-                <input
-                  placeholder="Tailles (S,M,L)"
-                  value={pSizes}
-                  onChange={(e) => setPSizes(e.target.value)}
-                  className="rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
-                />
-                <input
-                  placeholder="Couleur"
-                  value={pColor}
-                  onChange={(e) => setPColor(e.target.value)}
-                  className="rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
-                />
-                <input
-                  type="number"
-                  min={0}
-                  placeholder="Stock"
-                  value={pStock}
-                  onChange={(e) => setPStock(e.target.value)}
-                  className="rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
-                />
-              </div>
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#62685e] mb-1">
+                      Tailles (séparées par ,)
+                    </label>
+                    <input
+                      placeholder="S,M,L,XL"
+                      value={pSizes}
+                      onChange={(e) => setPSizes(e.target.value)}
+                      className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#62685e] mb-1">
+                      Stock par variante
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="10"
+                      value={pStock}
+                      onChange={(e) => setPStock(e.target.value)}
+                      className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
+                    />
+                  </div>
+                </div>
+
+                {/* Multiple Colors */}
+                <div className="rounded-2xl border border-[#dedbd3] bg-white/70 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-semibold text-[#263a30]">
+                      Couleurs ({pColors.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPColors((prev) => [...prev, { name: '', hex: '#263a30' }])
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#d3d1c7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#263a30] hover:bg-[#efede6]"
+                    >
+                      <Plus className="w-3 h-3" />
+                      Ajouter couleur
+                    </button>
+                  </div>
+                  <div className="space-y-1.5">
+                    {pColors.map((col, idx) => (
+                      <div key={idx} className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={col.hex}
+                          onChange={(e) =>
+                            setPColors((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, hex: e.target.value } : item
+                              )
+                            )
+                          }
+                          aria-label={`Couleur hex ${idx + 1}`}
+                          className="w-8 h-8 rounded-lg border border-[#d3d1c7] cursor-pointer bg-white p-0.5"
+                        />
+                        <input
+                          placeholder="Nom couleur (ex: Noir, Blanc, Sable)"
+                          value={col.name}
+                          onChange={(e) =>
+                            setPColors((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, name: e.target.value } : item
+                              )
+                            )
+                          }
+                          className="flex-1 rounded-xl border border-[#d3d1c7] bg-white px-3 py-1.5 text-[12px]"
+                        />
+                        {pColors.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPColors((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label="Supprimer couleur"
+                            className="p-1.5 rounded-lg border border-[#e3c7c4] text-[#9f3126] hover:bg-[#fbeeed]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
             )}
-            <div className="space-y-1.5">
-              <input
-                placeholder="URL image"
-                value={pImgUrl}
-                onChange={(e) => setPImgUrl(e.target.value)}
-                className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3.5 py-2.5 text-[13px]"
-              />
-              <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#263a30] cursor-pointer">
-                <Upload className="w-4 h-4" />
-                <span>{t.admin.uploadImage}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleImageUpload(f, setPImgUrl);
-                  }}
-                />
-              </label>
+
+            {/* Multiple Images */}
+            <div className="rounded-2xl border border-[#dedbd3] bg-white/70 p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[12px] font-semibold text-[#263a30]">
+                  Images ({pImages.filter((im) => im.url.trim()).length})
+                </span>
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 rounded-full bg-[#263a30] text-white px-3 py-1 text-[11px] font-semibold cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Uploader (1 ou plusieurs)</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      className="sr-only"
+                      onChange={(e) => {
+                        const files = Array.from(e.target.files ?? []);
+                        e.target.value = '';
+                        files.forEach((f) => {
+                          void handleImageUpload(f, (uploadedUrl) => {
+                            setPImages((prev) => {
+                              const cleaned = prev.filter((im) => im.url.trim());
+                              return [...cleaned, { url: uploadedUrl, color: '' }];
+                            });
+                          });
+                        });
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setPImages((prev) => [...prev, { url: '', color: '' }])}
+                    className="inline-flex items-center gap-1 rounded-full border border-[#d3d1c7] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#263a30] hover:bg-[#efede6]"
+                  >
+                    <Plus className="w-3 h-3" />
+                    URL
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                {pImages.map((img, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-2 rounded-xl border border-[#e5e2da] bg-white p-2"
+                  >
+                    {img.url.trim() ? (
+                      <img
+                        src={img.url}
+                        alt={`Image ${idx + 1}`}
+                        className="w-11 h-11 rounded-lg object-cover bg-[#e9e6df] shrink-0"
+                      />
+                    ) : (
+                      <div className="w-11 h-11 rounded-lg bg-[#efede6] shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <input
+                        placeholder={idx === 0 ? 'URL image principale' : `URL image ${idx + 1}`}
+                        value={img.url}
+                        onChange={(e) =>
+                          setPImages((prev) =>
+                            prev.map((item, i) =>
+                              i === idx ? { ...item, url: e.target.value } : item
+                            )
+                          )
+                        }
+                        className="w-full rounded-lg border border-[#d3d1c7] px-2.5 py-1 text-[12px]"
+                      />
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={img.color}
+                          onChange={(e) =>
+                            setPImages((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, color: e.target.value } : item
+                              )
+                            )
+                          }
+                          className="rounded-lg border border-[#d3d1c7] bg-white px-2 py-0.5 text-[11px] text-[#263a30]"
+                        >
+                          <option value="">Toutes les couleurs</option>
+                          {(editingProduct
+                            ? Array.from(
+                                new Set((editingProduct.variants ?? []).map((v) => v.color).filter(Boolean))
+                              )
+                            : pColors.map((c) => c.name.trim()).filter(Boolean)
+                          ).map((colorName) => (
+                            <option key={colorName} value={colorName}>
+                              {colorName}
+                            </option>
+                          ))}
+                        </select>
+                        {idx === 0 ? (
+                          <span className="text-[10px] font-semibold uppercase tracking-wide text-[#263a30] bg-[#e9efe9] px-2 py-0.5 rounded-full">
+                            Principale
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPImages((prev) => {
+                                const picked = prev[idx];
+                                return [picked, ...prev.filter((_, i) => i !== idx)];
+                              })
+                            }
+                            className="text-[10px] font-semibold text-[#263a30] underline"
+                          >
+                            Mettre principale
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    {pImages.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPImages((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        aria-label="Supprimer image"
+                        className="p-1.5 rounded-lg border border-[#e3c7c4] text-[#9f3126] hover:bg-[#fbeeed] shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
             <div className="flex gap-3 pt-2">
               <button
