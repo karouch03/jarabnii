@@ -221,7 +221,8 @@ export function AdminDashboardClient({
   const [newCatImg, setNewCatImg] = useState('');
   const [catSaving, setCatSaving] = useState(false);
 
-  // Form state for new look
+  // Form state for new / editing look
+  const [editingLookId, setEditingLookId] = useState<string | null>(null);
   const [newLookCode, setNewLookCode] = useState('LOOK 05');
   const [newLookFr, setNewLookFr] = useState('');
   const [newLookImg, setNewLookImg] = useState('/images/looks/black.webp');
@@ -821,10 +822,209 @@ export function AdminDashboardClient({
     showToast('Catégorie supprimée');
   };
 
-  const handleAddLook = async (e: React.FormEvent) => {
+  const resetLookForm = (nextCount?: number) => {
+    setEditingLookId(null);
+    setNewLookFr('');
+    setNewLookImg('/images/looks/black.webp');
+    setNewLookModelUrl('');
+    setNewLookItems({});
+    setNewLookCode(`LOOK 0${(nextCount ?? looks.length) + 1}`);
+  };
+
+  const handleEditLook = (look: Look) => {
+    setEditingLookId(look.id);
+    setNewLookCode(look.code);
+    setNewLookFr(look.name_fr);
+    const photo =
+      look.media?.find((m) => m.mode === 'photo' && m.is_primary)?.media_url ??
+      look.media?.find((m) => m.mode === 'photo')?.media_url ??
+      look.media?.[0]?.media_url ??
+      '';
+    const model = look.media?.find((m) => m.mode === 'model_3d')?.media_url ?? '';
+    setNewLookImg(photo);
+    setNewLookModelUrl(model);
+    const mappedItems: Record<string, { x: number; y: number }> = {};
+    (look.items ?? []).forEach((it) => {
+      mappedItems[it.product_id] = { x: it.hotspot_x, y: it.hotspot_y };
+    });
+    setNewLookItems(mappedItems);
+  };
+
+  const handleDeleteLook = async (look: Look) => {
+    if (!window.confirm(`Supprimer le look "${look.name_fr}" ?`)) return;
+    if (supabaseConnected) {
+      const supabase = createClient();
+      if (!supabase) { showToast('Connexion indisponible'); return; }
+      const { error } = await supabase.from('looks').delete().eq('id', look.id);
+      if (error) {
+        showToast(error.message);
+        return;
+      }
+    }
+    setLooks((prev) => prev.filter((l) => l.id !== look.id));
+    if (editingLookId === look.id) resetLookForm(Math.max(0, looks.length - 1));
+    showToast('Look supprimé');
+  };
+
+  const handleSaveLook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newLookFr.trim()) return;
+    if (!newLookFr.trim() || lookSaving) return;
     const now = new Date().toISOString();
+
+    if (editingLookId) {
+      const existing = looks.find((l) => l.id === editingLookId);
+      if (!existing) return;
+      const codeVal = newLookCode.trim() || existing.code;
+      const nameVal = newLookFr.trim();
+      const updatedMedia = [
+        {
+          id: `lm-${editingLookId}-photo`,
+          look_id: editingLookId,
+          mode: 'photo' as const,
+          media_url: newLookImg,
+          thumbnail_url: newLookImg,
+          combination_key: 'default',
+          layer_metadata: null,
+          model_metadata: null,
+          sort_order: 1,
+          is_primary: true,
+          created_at: now,
+        },
+        ...(newLookModelUrl.trim()
+          ? [
+              {
+                id: `lm-${editingLookId}-3d`,
+                look_id: editingLookId,
+                mode: 'model_3d' as const,
+                media_url: newLookModelUrl.trim(),
+                thumbnail_url: newLookImg,
+                combination_key: 'default',
+                layer_metadata: null,
+                model_metadata: null,
+                sort_order: 2,
+                is_primary: false,
+                created_at: now,
+              },
+            ]
+          : []),
+      ];
+      let updatedItems = Object.entries(newLookItems).map(([productId, point], index) => ({
+        id: `li-${editingLookId}-${index}`,
+        look_id: editingLookId,
+        product_id: productId,
+        hotspot_x: point.x,
+        hotspot_y: point.y,
+        slot_label_fr: null,
+        slot_label_en: null,
+        slot_label_ar: null,
+        default_color: null,
+        default_size: null,
+        sort_order: index,
+        product: products.find((p) => p.id === productId),
+      }));
+      let savedMedia = updatedMedia;
+
+      if (supabaseConnected) {
+        const supabase = createClient();
+        if (!supabase) { showToast('Connexion indisponible'); return; }
+        setLookSaving(true);
+        try {
+          const { error } = await supabase
+            .from('looks')
+            .update({
+              code: codeVal,
+              name_fr: nameVal,
+              name_en: nameVal,
+              name_ar: nameVal,
+              updated_at: now,
+            })
+            .eq('id', editingLookId);
+          if (error) { showToast(error.message); return; }
+
+          const { error: delMediaErr } = await supabase.from('look_media').delete().eq('look_id', editingLookId);
+          const { error: delItemsErr } = await supabase.from('look_items').delete().eq('look_id', editingLookId);
+          if (delMediaErr || delItemsErr) {
+            showToast('Look modifié, erreur mise à jour : ' + (delMediaErr ?? delItemsErr)?.message);
+            return;
+          }
+
+          const mediaRows = [
+            {
+              look_id: editingLookId,
+              mode: 'photo',
+              media_url: newLookImg,
+              thumbnail_url: newLookImg,
+              combination_key: 'default',
+              sort_order: 1,
+              is_primary: true,
+            },
+            ...(newLookModelUrl.trim()
+              ? [
+                  {
+                    look_id: editingLookId,
+                    mode: 'model_3d',
+                    media_url: newLookModelUrl.trim(),
+                    thumbnail_url: newLookImg,
+                    combination_key: 'default',
+                    sort_order: 2,
+                    is_primary: false,
+                  },
+                ]
+              : []),
+          ];
+          const { data: mediaData, error: mediaErr } = await supabase.from('look_media').insert(mediaRows).select();
+          if (mediaData) savedMedia = mediaData;
+
+          const itemRows = Object.entries(newLookItems).map(([productId, point], index) => ({
+            look_id: editingLookId,
+            product_id: productId,
+            hotspot_x: point.x,
+            hotspot_y: point.y,
+            sort_order: index,
+          }));
+          let itemsErr: { message: string } | null = null;
+          if (itemRows.length) {
+            const res = await supabase.from('look_items').insert(itemRows).select();
+            itemsErr = res.error;
+            if (res.data) {
+              updatedItems = res.data.map((item) => ({
+                ...item,
+                product: products.find((p) => p.id === item.product_id),
+              }));
+            }
+          }
+          if (mediaErr || itemsErr) {
+            showToast('Look modifié, éléments incomplets : ' + (mediaErr ?? itemsErr)?.message);
+          }
+        } catch {
+          showToast('Enregistrement interrompu. Actualisez avant de réessayer.');
+          return;
+        } finally {
+          setLookSaving(false);
+        }
+      }
+
+      setLooks((prev) =>
+        prev.map((l) =>
+          l.id === editingLookId
+            ? {
+                ...l,
+                code: codeVal,
+                name_fr: nameVal,
+                name_en: nameVal,
+                name_ar: nameVal,
+                media: savedMedia,
+                items: updatedItems,
+                updated_at: now,
+              }
+            : l
+        )
+      );
+      resetLookForm();
+      showToast('Look modifié');
+      return;
+    }
+
     const look: Look = {
       id: `look-${Date.now()}`,
       slug: slugify(newLookFr),
@@ -900,9 +1100,7 @@ export function AdminDashboardClient({
         }
         if (mediaError || itemsError) {
           setLooks((prev) => [...prev, look]);
-          setNewLookFr('');
-          setNewLookItems({});
-          setNewLookModelUrl('');
+          resetLookForm(looks.length + 1);
           showToast('Look créé, éléments non enregistrés : ' + (mediaError ?? itemsError)?.message);
           return;
         }
@@ -914,10 +1112,7 @@ export function AdminDashboardClient({
       }
     }
     setLooks((prev) => [...prev, look]);
-    setNewLookItems({});
-    setNewLookModelUrl('');
-    setNewLookFr('');
-    setNewLookCode(`LOOK 0${looks.length + 2}`);
+    resetLookForm(looks.length + 1);
     showToast('Look ajouté');
   };
 
@@ -1494,36 +1689,74 @@ export function AdminDashboardClient({
         {tab === 'looks' && (
           <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {looks.map((look) => (
-                <div
-                  key={look.id}
-                  className="rounded-2xl bg-[#faf9f6] border border-[#dedbd3] overflow-hidden"
-                >
-                  <div className="aspect-[4/3] bg-[#e9e6df] relative">
-                    <img
-                      src={look.media?.[0]?.media_url ?? '/images/looks/black.webp'}
-                      alt={look.name_fr}
-                      className="w-full h-full object-cover object-top"
-                    />
-                    <span className="absolute top-3 start-3 bg-[#faf9f6] rounded-full px-2.5 py-1 text-[10px] font-bold">
-                      {look.code}
-                    </span>
+              {looks.map((look) => {
+                const isEditing = editingLookId === look.id;
+                const photo =
+                  look.media?.find((m) => m.mode === 'photo' && m.is_primary)?.media_url ??
+                  look.media?.[0]?.media_url ??
+                  '/images/looks/black.webp';
+                return (
+                  <div
+                    key={look.id}
+                    className={`rounded-2xl bg-[#faf9f6] border overflow-hidden transition-colors ${
+                      isEditing ? 'border-[#263a30] ring-1 ring-[#263a30]/20' : 'border-[#dedbd3]'
+                    }`}
+                  >
+                    <div className="aspect-[4/3] bg-[#e9e6df] relative">
+                      <img
+                        src={photo}
+                        alt={look.name_fr}
+                        className="w-full h-full object-cover object-top"
+                      />
+                      <span className="absolute top-3 start-3 bg-[#faf9f6] rounded-full px-2.5 py-1 text-[10px] font-bold">
+                        {look.code}
+                      </span>
+                      <div className="absolute top-3 end-3 flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleEditLook(look)}
+                          title="Modifier"
+                          aria-label={`Modifier ${look.name_fr}`}
+                          className="p-2 rounded-lg border border-[#d7d5cc] bg-[#faf9f6]/95 text-[#263a30] hover:bg-white transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteLook(look)}
+                          title="Supprimer"
+                          aria-label={`Supprimer ${look.name_fr}`}
+                          className="p-2 rounded-lg border border-[#e3c7c4] bg-[#faf9f6]/95 text-[#9f3126] hover:bg-[#fbeeed] transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <div className="p-4">
+                      <h3 className="font-editorial text-[22px]">
+                        {pickLocalized(locale, look.name_fr, look.name_en, look.name_ar)}
+                      </h3>
+                      <p className="text-[12px] text-[#62685e] mt-1">
+                        Mode: <strong>{look.render_mode}</strong> · {look.items?.length ?? 0} articles
+                      </p>
+                    </div>
                   </div>
-                  <div className="p-4">
-                    <h3 className="font-editorial text-[22px]">{pickLocalized(locale, look.name_fr, look.name_en, look.name_ar)}</h3>
-                    <p className="text-[12px] text-[#62685e] mt-1">
-                      Mode: <strong>{look.render_mode}</strong> · {look.items?.length ?? 0} articles
-                    </p>
-                  </div>
+                );
+              })}
+              {looks.length === 0 && (
+                <div className="sm:col-span-2 rounded-2xl bg-[#faf9f6] border border-dashed border-[#d7d5cc] p-8 text-center text-[13px] text-[#62685e]">
+                  Aucun look pour le moment.
                 </div>
-              ))}
+              )}
             </div>
 
             <form
-              onSubmit={handleAddLook}
+              onSubmit={handleSaveLook}
               className="rounded-2xl bg-[#faf9f6] border border-[#dedbd3] p-5 space-y-3 h-fit"
             >
-              <h3 className="font-editorial text-[24px]">{t.admin.addLook}</h3>
+              <h3 className="font-editorial text-[24px]">
+                {editingLookId ? 'Modifier le look' : t.admin.addLook}
+              </h3>
               <input
                 required
                 placeholder="Code (ex. LOOK 05)"
@@ -1551,19 +1784,28 @@ export function AdminDashboardClient({
                 onChange={(e) => setNewLookModelUrl(e.target.value)}
                 className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3.5 py-2.5 text-[13px]"
               />
-              <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#263a30] cursor-pointer">
-                <Upload className="w-4 h-4" />
-                <span>{t.admin.uploadImage}</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) handleImageUpload(f, setNewLookImg);
-                  }}
-                />
-              </label>
+              <div className="flex items-center gap-3">
+                <label className="inline-flex items-center gap-2 text-[12px] font-semibold text-[#263a30] cursor-pointer">
+                  <Upload className="w-4 h-4" />
+                  <span>{t.admin.uploadImage}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) handleImageUpload(f, setNewLookImg);
+                    }}
+                  />
+                </label>
+                {newLookImg && (
+                  <img
+                    src={newLookImg}
+                    alt="Aperçu look"
+                    className="w-12 h-12 rounded-lg object-cover border border-[#dedbd3] bg-[#e9e6df]"
+                  />
+                )}
+              </div>
               <fieldset className="space-y-2">
                 <legend className="text-[13px] font-semibold">{labels.lookItems}</legend>
                 {products.filter((p) => p.is_active).map((p) => (
@@ -1599,13 +1841,24 @@ export function AdminDashboardClient({
                   </div>
                 ))}
               </fieldset>
-              <button
-                type="submit"
-                disabled={lookSaving}
-                className="w-full rounded-full bg-[#263a30] text-white py-2.5 text-[13px] font-semibold"
-              >
-                {t.admin.save}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="submit"
+                  disabled={lookSaving}
+                  className="flex-1 rounded-full bg-[#263a30] text-white py-2.5 text-[13px] font-semibold disabled:opacity-60"
+                >
+                  {lookSaving ? '...' : t.admin.save}
+                </button>
+                {editingLookId && (
+                  <button
+                    type="button"
+                    onClick={resetLookForm}
+                    className="rounded-full border border-[#d3d1c7] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#263a30]"
+                  >
+                    Annuler
+                  </button>
+                )}
+              </div>
             </form>
           </div>
         )}
