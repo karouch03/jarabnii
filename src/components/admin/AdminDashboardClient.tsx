@@ -1852,7 +1852,7 @@ export function AdminDashboardClient({
                 {editingLookId && (
                   <button
                     type="button"
-                    onClick={resetLookForm}
+                    onClick={() => resetLookForm()}
                     className="rounded-full border border-[#d3d1c7] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#263a30]"
                   >
                     Annuler
