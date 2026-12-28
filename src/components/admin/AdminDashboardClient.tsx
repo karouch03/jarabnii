@@ -9,6 +9,8 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileSpreadsheet,
+  FolderOpen,
   FolderTree,
   LayoutDashboard,
   LogOut,
@@ -49,8 +51,10 @@ import {
 } from '@/lib/data/store-utils';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { createClient } from '@/lib/supabase/client';
+import { AdminDocumentsPanel } from './AdminDocumentsPanel';
+import { AdminProductImportModal } from './AdminProductImportModal';
 
-type AdminTab = 'overview' | 'products' | 'categories' | 'looks' | 'orders' | 'shipping';
+type AdminTab = 'overview' | 'products' | 'categories' | 'looks' | 'documents' | 'orders' | 'shipping';
 
 const LOCAL_ORDERS_KEY = 'jarbnii_demo_orders_v1';
 
@@ -222,6 +226,7 @@ export function AdminDashboardClient({
   const [addVarSizes, setAddVarSizes] = useState('');
   const [addVarStock, setAddVarStock] = useState('10');
   const [addVarSaving, setAddVarSaving] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
 
   // Form state for new / editing category
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
@@ -1463,6 +1468,7 @@ export function AdminDashboardClient({
     { id: 'products', label: t.admin.tabs.products, icon: <Package className="w-4 h-4" /> },
     { id: 'categories', label: t.admin.tabs.categories, icon: <FolderTree className="w-4 h-4" /> },
     { id: 'looks', label: t.admin.tabs.looks, icon: <Sparkles className="w-4 h-4" /> },
+    { id: 'documents', label: 'Documents', icon: <FolderOpen className="w-4 h-4" /> },
     { id: 'shipping', label: t.admin.tabs.shipping, icon: <Truck className="w-4 h-4" /> },
   ];
 
@@ -1801,6 +1807,14 @@ export function AdminDashboardClient({
                       (p.variants ?? []).reduce((s, v) => s + v.stock, 0) === 0
                     ).length} rupture
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowImportModal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-[#263a30] bg-white hover:bg-[#263a30] hover:text-white text-[#263a30] px-3.5 py-1.5 text-[12px] font-semibold transition-colors"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>Importer Excel / CSV</span>
+                  </button>
                 </div>
               </div>
 
@@ -2410,7 +2424,20 @@ export function AdminDashboardClient({
             </table>
           </div>
         )}
+        {/* DOCUMENTS */}
+        {tab === 'documents' && (
+          <AdminDocumentsPanel supabaseConnected={supabaseConnected} />
+        )}
       </div>
+
+      <AdminProductImportModal
+        open={showImportModal}
+        onClose={() => setShowImportModal(false)}
+        categories={categories}
+        existingProducts={products}
+        supabaseConnected={supabaseConnected}
+        onImported={(created) => setProducts((prev) => [...created, ...prev])}
+      />
 
       {/* Order Detail Modal */}
       {selectedOrder && (
