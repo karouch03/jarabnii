@@ -32,6 +32,7 @@ import type {
   Order,
   OrderStatus,
   Product,
+  ProductVariant,
   ShippingRate,
 } from '@/types/database';
 import { pickLocalized } from '@/types/database';
@@ -214,6 +215,14 @@ export function AdminDashboardClient({
   const [pColors, setPColors] = useState<Array<{ name: string; hex: string }>>([{ name: 'Noir', hex: '#263a30' }]);
   const [pStock, setPStock] = useState('10');
 
+  // Product tab category filter + Edit modal variant adder
+  const [productCategoryFilter, setProductCategoryFilter] = useState<string>('all');
+  const [addVarColorName, setAddVarColorName] = useState('');
+  const [addVarColorHex, setAddVarColorHex] = useState('#263a30');
+  const [addVarSizes, setAddVarSizes] = useState('');
+  const [addVarStock, setAddVarStock] = useState('10');
+  const [addVarSaving, setAddVarSaving] = useState(false);
+
   // Form state for new / editing category
   const [editingCatId, setEditingCatId] = useState<string | null>(null);
   const [newCatFr, setNewCatFr] = useState('');
@@ -270,11 +279,14 @@ export function AdminDashboardClient({
 
   const filteredProducts = useMemo(() => {
     const q = productSearch.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter((p) =>
-      `${p.name_fr} ${p.name_en} ${p.name_ar} ${p.sku}`.toLowerCase().includes(q)
-    );
-  }, [products, productSearch]);
+    return products.filter((p) => {
+      if (productCategoryFilter !== 'all' && p.category_id !== productCategoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return `${p.name_fr} ${p.name_en} ${p.name_ar} ${p.sku}`.toLowerCase().includes(q);
+    });
+  }, [products, productSearch, productCategoryFilter]);
 
   const filteredOrders = useMemo(() => {
     const q = orderSearch.trim().toLowerCase();
@@ -403,6 +415,16 @@ export function AdminDashboardClient({
             }
       )
     );
+    setEditingProduct((prev) =>
+      prev && prev.id === productId
+        ? {
+            ...prev,
+            variants: (prev.variants ?? []).map((v) =>
+              v.id === variantId ? { ...v, stock: clamped } : v
+            ),
+          }
+        : prev
+    );
     return true;
   };
 
@@ -463,6 +485,10 @@ export function AdminDashboardClient({
       .sort((a, b) => (a.is_primary === b.is_primary ? a.sort_order - b.sort_order : a.is_primary ? -1 : 1))
       .map((im) => ({ url: im.url, color: im.color ?? '' }));
     setPImages(existingImages.length ? existingImages : [{ url: getPrimaryImage(p), color: '' }]);
+    setAddVarColorName('');
+    setAddVarColorHex('#263a30');
+    setAddVarSizes('');
+    setAddVarStock('10');
   };
 
   const handleSaveProduct = async (e: React.FormEvent) => {
@@ -740,6 +766,140 @@ export function AdminDashboardClient({
     );
     if (editingProduct?.id === p.id) setEditingProduct(null);
     showToast('Produit supprimé');
+  };
+
+  const handleAddVariantsToProduct = async () => {
+    if (!editingProduct || addVarSaving) return;
+    const colorName = addVarColorName.trim();
+    const sizeList = addVarSizes
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const stockNum = Number(addVarStock);
+
+    if (!colorName) {
+      showToast('Saisissez un nom de couleur.');
+      return;
+    }
+    if (!sizeList.length) {
+      showToast('Saisissez au moins une taille / pointure.');
+      return;
+    }
+    if (!Number.isInteger(stockNum) || stockNum < 0) {
+      showToast('Le stock doit être un entier positif.');
+      return;
+    }
+
+    const existing = editingProduct.variants ?? [];
+    const existingKeys = new Set(
+      existing.map((v) => `${v.color.trim().toLowerCase()}__${v.size.trim().toLowerCase()}`)
+    );
+    const uniqueSizes = Array.from(new Set(sizeList));
+    const toCreate = uniqueSizes.filter(
+      (sz) => !existingKeys.has(`${colorName.toLowerCase()}__${sz.toLowerCase()}`)
+    );
+    if (!toCreate.length) {
+      showToast('Ces variantes existent déjà pour cette couleur.');
+      return;
+    }
+
+    setAddVarSaving(true);
+    try {
+      const now = new Date().toISOString();
+      const colorCode = slugify(colorName).toUpperCase() || 'COL';
+      const usedSkus = new Set(existing.map((v) => v.sku.toUpperCase()));
+      const newVariants: ProductVariant[] = toCreate.map((sz) => {
+        let candidate = `${editingProduct.sku}-${colorCode}-${sz}`;
+        if (usedSkus.has(candidate.toUpperCase())) {
+          candidate = `${editingProduct.sku}-${colorCode}-${sz}-${String(Date.now()).slice(-4)}`;
+        }
+        usedSkus.add(candidate.toUpperCase());
+        return {
+          id: `var-${editingProduct.id}-${colorCode}-${sz}-${Date.now()}`,
+          product_id: editingProduct.id,
+          sku: candidate,
+          size: sz,
+          color: colorName,
+          color_hex: addVarColorHex || '#263a30',
+          stock: stockNum,
+          low_stock_threshold: 3,
+          price_override: null,
+          is_active: true,
+          created_at: now,
+          updated_at: now,
+        };
+      });
+
+      let savedRows = newVariants;
+      if (supabaseConnected) {
+        const supabase = createClient();
+        if (!supabase) {
+          showToast('Connexion indisponible');
+          return;
+        }
+        const { data, error } = await supabase
+          .from('product_variants')
+          .insert(
+            newVariants.map((v) => ({
+              product_id: editingProduct.id,
+              sku: v.sku,
+              size: v.size,
+              color: v.color,
+              color_hex: v.color_hex,
+              stock: v.stock,
+            }))
+          )
+          .select();
+        if (error) {
+          showToast(error.message);
+          return;
+        }
+        savedRows = (data ?? []) as ProductVariant[];
+      }
+
+      const nextVariants = [...existing, ...savedRows];
+      setProducts((prev) =>
+        prev.map((p) => (p.id === editingProduct.id ? { ...p, variants: nextVariants } : p))
+      );
+      setEditingProduct((prev) => (prev ? { ...prev, variants: nextVariants } : prev));
+      setAddVarSizes('');
+      showToast(`${savedRows.length} variante(s) ajoutée(s)`);
+    } finally {
+      setAddVarSaving(false);
+    }
+  };
+
+  const handleDeleteVariant = async (productId: string, variant: ProductVariant) => {
+    if (!window.confirm(`Supprimer la variante "${variant.color} / ${variant.size}" ?`)) return;
+    if (supabaseConnected) {
+      const supabase = createClient();
+      if (!supabase) {
+        showToast('Connexion indisponible');
+        return;
+      }
+      const { error } = await supabase.from('product_variants').delete().eq('id', variant.id);
+      if (error) {
+        if (error.code === '23503') {
+          showToast('Variante liée à une commande existante. Mettez son stock à 0.');
+        } else {
+          showToast(error.message);
+        }
+        return;
+      }
+    }
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.id === productId
+          ? { ...p, variants: (p.variants ?? []).filter((v) => v.id !== variant.id) }
+          : p
+      )
+    );
+    setEditingProduct((prev) =>
+      prev && prev.id === productId
+        ? { ...prev, variants: (prev.variants ?? []).filter((v) => v.id !== variant.id) }
+        : prev
+    );
+    showToast('Variante supprimée');
   };
 
   const resetCategoryForm = () => {
@@ -1612,107 +1772,197 @@ export function AdminDashboardClient({
 
         {/* PRODUCTS */}
         {tab === 'products' && (
-          <div className="space-y-4">
-            <div className="relative max-w-md">
-              <Search className="w-4 h-4 text-[#71766d] absolute top-1/2 -translate-y-1/2 start-3.5" />
-              <input
-                type="search"
-                value={productSearch}
-                onChange={(e) => setProductSearch(e.target.value)}
-                placeholder={t.admin.searchProduct}
-                className="w-full rounded-full border border-[#d7d5cc] bg-white ps-10 pe-4 py-2 text-[13px]"
-              />
-            </div>
+          <div className="space-y-5">
+            {/* Clean toolbar: Search + Category pills + Quick Stats */}
+            <div className="rounded-2xl bg-[#faf9f6] border border-[#dedbd3] p-4 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div className="relative flex-1 max-w-md">
+                  <Search className="w-4 h-4 text-[#71766d] absolute top-1/2 -translate-y-1/2 start-3.5" />
+                  <input
+                    type="search"
+                    value={productSearch}
+                    onChange={(e) => setProductSearch(e.target.value)}
+                    placeholder={t.admin.searchProduct}
+                    className="w-full rounded-full border border-[#d7d5cc] bg-white ps-10 pe-4 py-2 text-[13px]"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+                  <span className="rounded-full bg-[#e9efe9] text-[#263a30] px-3 py-1">
+                    {products.filter((p) => p.is_active).length} actifs
+                  </span>
+                  <span className="rounded-full bg-[#f5eedc] text-[#6d4f16] px-3 py-1">
+                    {products.filter((p) => {
+                      const total = (p.variants ?? []).reduce((s, v) => s + v.stock, 0);
+                      return total > 0 && total <= 5;
+                    }).length} stock faible
+                  </span>
+                  <span className="rounded-full bg-[#f8e7e5] text-[#8f2e24] px-3 py-1">
+                    {products.filter((p) =>
+                      (p.variants ?? []).reduce((s, v) => s + v.stock, 0) === 0
+                    ).length} rupture
+                  </span>
+                </div>
+              </div>
 
-            <div className="space-y-3">
-              {filteredProducts.map((p) => (
-                <div
-                  key={p.id}
-                  className={`rounded-2xl bg-[#faf9f6] border p-4 ${
-                    p.is_active ? 'border-[#dedbd3]' : 'border-[#d8c4c1] opacity-75'
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setProductCategoryFilter('all')}
+                  className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+                    productCategoryFilter === 'all'
+                      ? 'bg-[#263a30] text-white'
+                      : 'bg-white border border-[#d7d5cc] text-[#242822] hover:border-[#263a30]'
                   }`}
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                    <img
-                      src={getPrimaryImage(p)}
-                      alt={p.name_fr}
-                      className="w-16 h-20 rounded-xl object-cover bg-[#e9e6df] shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-bold text-[15px] truncate">{p.name_fr}</h3>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#efebe3] text-[#405747]">
-                          {p.sku}
-                        </span>
-                      </div>
-                      <p className="text-[12px] text-[#62685e] mt-0.5">
-                        {p.name_en} · {p.name_ar}
-                      </p>
-                      <div className="mt-1 flex items-center gap-3 text-[13px]">
-                        <strong className="text-[#263a30]">{formatTND(p.price)}</strong>
-                        {p.compare_at_price && (
-                          <span className="line-through text-[#8c9087]">{formatTND(p.compare_at_price)}</span>
+                  Tous ({products.length})
+                </button>
+                {categories.map((cat) => {
+                  const count = products.filter((p) => p.category_id === cat.id).length;
+                  const active = productCategoryFilter === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setProductCategoryFilter(cat.id)}
+                      className={`rounded-full px-3.5 py-1.5 text-[12px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#263a30] text-white'
+                          : 'bg-white border border-[#d7d5cc] text-[#242822] hover:border-[#263a30]'
+                      }`}
+                    >
+                      {cat.name_fr} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Organized product card grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              {filteredProducts.map((p) => {
+                const vars = p.variants ?? [];
+                const totalStock = vars.reduce((sum, v) => sum + v.stock, 0);
+                const colors = Array.from(
+                  new Map(vars.filter((v) => v.color).map((v) => [v.color, v.color_hex || '#263a30'])).entries()
+                );
+                const sizes = Array.from(new Set(vars.map((v) => v.size).filter(Boolean)));
+                const catName = categories.find((c) => c.id === p.category_id)?.name_fr ?? '';
+
+                return (
+                  <div
+                    key={p.id}
+                    className={`rounded-2xl bg-[#faf9f6] border overflow-hidden flex flex-col transition-all hover:shadow-[0_14px_30px_-18px_rgba(38,58,48,0.28)] ${
+                      p.is_active ? 'border-[#dedbd3]' : 'border-[#d8c4c1] opacity-80'
+                    }`}
+                  >
+                    <div className="p-4 flex gap-3.5 flex-1">
+                      <img
+                        src={getPrimaryImage(p)}
+                        alt={p.name_fr}
+                        className="w-20 h-24 rounded-xl object-cover bg-[#e9e6df] shrink-0"
+                      />
+                      <div className="flex-1 min-w-0 flex flex-col">
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="font-bold text-[15px] leading-snug truncate">{p.name_fr}</h3>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${
+                              totalStock === 0
+                                ? 'bg-[#f8e7e5] text-[#8f2e24]'
+                                : totalStock <= 5
+                                  ? 'bg-[#f5eedc] text-[#6d4f16]'
+                                  : 'bg-[#e9efe9] text-[#263a30]'
+                            }`}
+                          >
+                            {totalStock} pcs
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1 text-[11px] text-[#71766d]">
+                          <span className="truncate">{catName}</span>
+                          <span>·</span>
+                          <span className="font-mono text-[10px]">{p.sku}</span>
+                        </div>
+                        <div className="mt-1.5 flex items-baseline gap-2 text-[14px]">
+                          <strong className="text-[#263a30]">{formatTND(p.price)}</strong>
+                          {p.compare_at_price && (
+                            <span className="text-[12px] line-through text-[#8c9087]">
+                              {formatTND(p.compare_at_price)}
+                            </span>
+                          )}
+                          {!p.is_active && (
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#f8e7e5] text-[#8f2e24]">
+                              Masqué
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Color swatches */}
+                        {colors.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                            {colors.slice(0, 6).map(([cName, cHex]) => (
+                              <span
+                                key={cName}
+                                title={cName}
+                                className="inline-flex items-center gap-1 rounded-full border border-[#dedbd3] bg-white px-2 py-0.5 text-[10px] font-medium text-[#242822]"
+                              >
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full border border-black/15"
+                                  style={{ backgroundColor: cHex }}
+                                />
+                                {cName}
+                              </span>
+                            ))}
+                            {colors.length > 6 && (
+                              <span className="text-[10px] text-[#71766d]">+{colors.length - 6}</span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Sizes summary */}
+                        {sizes.length > 0 && (
+                          <p className="mt-1.5 text-[11px] text-[#62685e] truncate">
+                            Tailles : <strong className="text-[#242822]">{sizes.join(' · ')}</strong>
+                          </p>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="px-4 py-3 border-t border-[#e7e4dc] bg-[#f4f2ec]/60 flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => openEditProduct(p)}
-                        className="rounded-full border border-[#d7d5cc] px-3.5 py-1.5 text-[12px] font-semibold hover:border-[#263a30]"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#263a30] hover:bg-[#3b5544] text-white px-3.5 py-1.5 text-[12px] font-semibold transition-colors"
                       >
-                        Modifier
+                        <Pencil className="w-3.5 h-3.5" />
+                        <span>Modifier</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleToggleProductActive(p)}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#d7d5cc] px-3.5 py-1.5 text-[12px] font-semibold hover:border-[#263a30]"
+                        title={p.is_active ? t.admin.hide : t.admin.show}
+                        aria-label={p.is_active ? t.admin.hide : t.admin.show}
+                        className="p-2 rounded-full border border-[#d7d5cc] bg-white text-[#263a30] hover:border-[#263a30] transition-colors"
                       >
                         {p.is_active ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        <span>{p.is_active ? t.admin.hide : t.admin.show}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDeleteProduct(p)}
                         title="Supprimer"
                         aria-label={`Supprimer ${p.name_fr}`}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#e3c7c4] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#9f3126] hover:bg-[#fbeeed] transition-colors"
+                        className="p-2 rounded-full border border-[#e3c7c4] bg-white text-[#9f3126] hover:bg-[#fbeeed] transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Supprimer</span>
                       </button>
                     </div>
                   </div>
+                );
+              })}
 
-                  {/* Variant stock quick editor */}
-                  {(p.variants ?? []).length > 0 && (
-                    <div className="mt-3 pt-3 border-t border-[#dedbd3] flex flex-wrap gap-2">
-                      {(p.variants ?? []).map((v) => (
-                        <div
-                          key={v.id}
-                          className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px] bg-white ${
-                            v.stock === 0
-                              ? 'border-[#e2c2be] text-[#7c2924]'
-                              : v.stock <= v.low_stock_threshold
-                                ? 'border-[#e2d0a8] text-[#6d4f16]'
-                                : 'border-[#dedbd3]'
-                          }`}
-                        >
-                          <span className="font-bold">{v.size}</span>
-                          <span className="text-[#71766d]">{v.color}</span>
-                          <NumberEditor
-                            value={v.stock}
-                            onSave={(value) => handleVariantStockChange(p.id, v.id, value ?? 0)}
-                            label={`Stock ${v.sku}`}
-                            className="w-12 rounded border border-[#d7d5cc] px-1.5 py-0.5 text-center font-bold text-[#242822]"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  )}
+              {filteredProducts.length === 0 && (
+                <div className="md:col-span-2 xl:col-span-3 rounded-2xl bg-[#faf9f6] border border-dashed border-[#d7d5cc] p-10 text-center text-[13px] text-[#62685e]">
+                  Aucun produit trouvé.
                 </div>
-              ))}
+              )}
             </div>
           </div>
         )}
@@ -2246,7 +2496,7 @@ export function AdminDashboardClient({
               });
             }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-3xl bg-[#faf9f6] p-6 space-y-3.5 max-h-[90vh] overflow-y-auto shadow-2xl"
+            className="w-full max-w-2xl rounded-3xl bg-[#faf9f6] p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl"
           >
             <h2 className="font-editorial text-[28px]">
               {editingProduct ? t.admin.editProduct : t.admin.addProduct}
@@ -2454,6 +2704,197 @@ export function AdminDashboardClient({
                   </div>
                 </div>
               </>
+            )}
+
+            {editingProduct && (
+              <div className="rounded-2xl border border-[#dedbd3] bg-white/80 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-[13px] font-bold text-[#263a30]">
+                      Couleurs, tailles &amp; stock ({(editingProduct.variants ?? []).length} variantes)
+                    </h3>
+                    <p className="text-[11px] text-[#62685e]">
+                      Ajoutez une nouvelle couleur, une nouvelle taille/pointure, modifiez le stock ou supprimez une variante.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Existing variants grouped by color */}
+                {(() => {
+                  const grouped = new Map<string, { hex: string; variants: ProductVariant[] }>();
+                  for (const v of editingProduct.variants ?? []) {
+                    const key = v.color || 'Standard';
+                    if (!grouped.has(key)) {
+                      grouped.set(key, { hex: v.color_hex || '#263a30', variants: [] });
+                    }
+                    grouped.get(key)!.variants.push(v);
+                  }
+                  const entries = Array.from(grouped.entries());
+                  if (!entries.length) {
+                    return (
+                      <p className="text-[12px] text-[#62685e] italic py-2">
+                        Aucune variante enregistrée pour ce produit.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div className="space-y-2.5">
+                      {entries.map(([colorName, group]) => (
+                        <div
+                          key={colorName}
+                          className="rounded-xl border border-[#e5e2da] bg-[#faf9f6] p-2.5 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className="w-3.5 h-3.5 rounded-full border border-black/15 shrink-0"
+                                style={{ backgroundColor: group.hex }}
+                              />
+                              <span className="text-[12px] font-bold text-[#242822]">{colorName}</span>
+                              <span className="text-[10px] text-[#71766d]">
+                                {group.variants.reduce((sum, v) => sum + v.stock, 0)} en stock
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            {group.variants.map((v) => (
+                              <div
+                                key={v.id}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] bg-white ${
+                                  v.stock === 0
+                                    ? 'border-[#e2c2be] text-[#7c2924]'
+                                    : v.stock <= v.low_stock_threshold
+                                      ? 'border-[#e2d0a8] text-[#6d4f16]'
+                                      : 'border-[#dedbd3]'
+                                }`}
+                              >
+                                <span className="font-bold">{v.size}</span>
+                                <NumberEditor
+                                  value={v.stock}
+                                  onSave={(value) => handleVariantStockChange(editingProduct.id, v.id, value ?? 0)}
+                                  label={`Stock ${v.sku}`}
+                                  className="w-12 rounded border border-[#d7d5cc] px-1 py-0.5 text-center font-bold text-[#242822]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteVariant(editingProduct.id, v)}
+                                  title="Supprimer cette variante"
+                                  aria-label={`Supprimer ${v.color} ${v.size}`}
+                                  className="p-0.5 text-[#9f3126] hover:bg-[#fbeeed] rounded"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
+
+                {/* Add new color / size form */}
+                <div className="rounded-xl border border-dashed border-[#bfc5b9] bg-[#f4f2ec] p-3 space-y-2.5">
+                  <span className="block text-[11px] font-bold uppercase tracking-wide text-[#405747]">
+                    + Ajouter couleur / taille
+                  </span>
+
+                  {/* Quick existing color chips */}
+                  {Array.from(
+                    new Map(
+                      (editingProduct.variants ?? [])
+                        .filter((v) => v.color)
+                        .map((v) => [v.color, v.color_hex || '#263a30'])
+                    ).entries()
+                  ).length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[10px] text-[#62685e]">Couleurs existantes :</span>
+                      {Array.from(
+                        new Map(
+                          (editingProduct.variants ?? [])
+                            .filter((v) => v.color)
+                            .map((v) => [v.color, v.color_hex || '#263a30'])
+                        ).entries()
+                      ).map(([cName, cHex]) => (
+                        <button
+                          key={cName}
+                          type="button"
+                          onClick={() => {
+                            setAddVarColorName(cName);
+                            setAddVarColorHex(cHex);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#d7d5cc] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#242822] hover:border-[#263a30]"
+                        >
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-black/15"
+                            style={{ backgroundColor: cHex }}
+                          />
+                          {cName}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-[auto_1fr_1fr_80px] gap-2 items-center">
+                    <input
+                      type="color"
+                      value={addVarColorHex}
+                      onChange={(e) => setAddVarColorHex(e.target.value)}
+                      aria-label="Couleur hex nouvelle variante"
+                      className="w-9 h-9 rounded-lg border border-[#d3d1c7] cursor-pointer bg-white p-0.5"
+                    />
+                    <input
+                      placeholder="Couleur (ex: Beige, Rouge)"
+                      value={addVarColorName}
+                      onChange={(e) => setAddVarColorName(e.target.value)}
+                      className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
+                    />
+                    <input
+                      placeholder="Tailles (ex: XXL ou 40,41,42)"
+                      value={addVarSizes}
+                      onChange={(e) => setAddVarSizes(e.target.value)}
+                      className="w-full rounded-xl border border-[#d3d1c7] bg-white px-3 py-2 text-[12px]"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      placeholder="Stock"
+                      value={addVarStock}
+                      onChange={(e) => setAddVarStock(e.target.value)}
+                      className="w-full rounded-xl border border-[#d3d1c7] bg-white px-2.5 py-2 text-[12px] text-center"
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { label: 'S–XL', value: 'S,M,L,XL' },
+                        { label: '36–41', value: '36,37,38,39,40,41' },
+                        { label: '40–45', value: '40,41,42,43,44,45' },
+                        { label: 'TU', value: 'TU' },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setAddVarSizes(preset.value)}
+                          className="rounded-full border border-[#d3d1c7] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#263a30] hover:bg-[#efede6]"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={addVarSaving}
+                      onClick={() => void handleAddVariantsToProduct()}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#263a30] hover:bg-[#3b5544] text-white px-4 py-1.5 text-[11px] font-semibold disabled:opacity-60"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>{addVarSaving ? '...' : 'Ajouter variante(s)'}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
             )}
 
             {/* Multiple Images */}
