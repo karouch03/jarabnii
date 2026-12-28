@@ -236,29 +236,55 @@ export function AdminProductImportModal({
   const [mapping, setMapping] = useState<ColumnMapping>({ ...EMPTY_MAPPING });
   const [importing, setImporting] = useState(false);
 
+  const normalizeCat = (s: string): string =>
+    s
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ')
+      .trim();
+
+  const stemCat = (s: string): string =>
+    normalizeCat(s)
+      .split(' ')
+      .filter(Boolean)
+      .map((w) => (w.length > 3 && /[sx]$/.test(w) ? w.slice(0, -1) : w))
+      .join(' ');
+
   const matchCategory = (raw: string): { existing?: Category; isNew: boolean; label: string } => {
     const trimmed = raw.trim();
-    const norm = trimmed.toLowerCase();
+    const norm = normalizeCat(trimmed);
     if (!norm) {
       const fallback = categories[0];
       return { existing: fallback, isNew: false, label: fallback?.name_fr ?? 'Général' };
     }
     const slug = slugify(trimmed);
+    const stem = stemCat(trimmed);
+
     const found =
       categories.find(
         (c) =>
-          c.slug.toLowerCase() === norm ||
+          normalizeCat(c.slug) === norm ||
           c.slug.toLowerCase() === slug ||
-          c.name_fr.toLowerCase() === norm ||
-          c.name_en.toLowerCase() === norm ||
-          c.name_ar.toLowerCase() === norm
+          normalizeCat(c.name_fr) === norm ||
+          normalizeCat(c.name_en) === norm ||
+          normalizeCat(c.name_ar) === norm
       ) ??
       categories.find(
         (c) =>
-          c.name_fr.toLowerCase().includes(norm) ||
-          c.name_en.toLowerCase().includes(norm) ||
-          c.slug.toLowerCase().includes(norm)
-      );
+          stemCat(c.slug) === stem ||
+          stemCat(c.name_fr) === stem ||
+          stemCat(c.name_en) === stem
+      ) ??
+      categories.find((c) => {
+        const candidates = [normalizeCat(c.name_fr), normalizeCat(c.name_en), normalizeCat(c.slug)].filter(Boolean);
+        return candidates.some(
+          (cand) =>
+            (norm.length >= 4 && cand.includes(norm)) ||
+            (cand.length >= 4 && norm.includes(cand))
+        );
+      });
+
     if (found) {
       return { existing: found, isNew: false, label: found.name_fr };
     }
@@ -407,7 +433,8 @@ export function AdminProductImportModal({
 
         if (row.isNewCategory && row.categoryLabel) {
           const catSlug = slugify(row.categoryLabel) || `cat-${Date.now()}`;
-          const cached = createdCatBySlug.get(catSlug);
+          const catKey = stemCat(row.categoryLabel) || catSlug;
+          const cached = createdCatBySlug.get(catKey);
           if (cached) {
             resolvedCategory = cached;
             resolvedCategoryId = cached.id;
@@ -438,7 +465,7 @@ export function AdminProductImportModal({
               if (existingCat) {
                 resolvedCategory = existingCat as Category;
                 resolvedCategoryId = existingCat.id;
-                createdCatBySlug.set(catSlug, existingCat as Category);
+                createdCatBySlug.set(catKey, existingCat as Category);
               } else {
                 const { data: savedCat, error: catErr } = await supabase
                   .from('categories')
@@ -458,13 +485,13 @@ export function AdminProductImportModal({
                   continue;
                 }
                 const saved = savedCat as Category;
-                createdCatBySlug.set(catSlug, saved);
+                createdCatBySlug.set(catKey, saved);
                 createdCategories.push(saved);
                 resolvedCategory = saved;
                 resolvedCategoryId = saved.id;
               }
             } else {
-              createdCatBySlug.set(catSlug, newCat);
+              createdCatBySlug.set(catKey, newCat);
               createdCategories.push(newCat);
               resolvedCategory = newCat;
               resolvedCategoryId = newCat.id;
