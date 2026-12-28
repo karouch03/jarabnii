@@ -1,11 +1,115 @@
 'use client';
 
-import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, Download, FileSpreadsheet, Upload, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  SlidersHorizontal,
+  Upload,
+  X,
+} from 'lucide-react';
 import type { Category, Product } from '@/types/database';
 import { createClient } from '@/lib/supabase/client';
 import { useCart } from '@/contexts/CartContext';
 import { slugify } from '@/lib/data/store-utils';
+
+type MappingField =
+  | 'name_fr'
+  | 'price'
+  | 'category'
+  | 'colors'
+  | 'sizes'
+  | 'stock'
+  | 'compare_at_price'
+  | 'sku'
+  | 'name_en'
+  | 'name_ar'
+  | 'image_url';
+
+type ColumnMapping = Record<MappingField, number>;
+
+interface FieldSpec {
+  key: MappingField;
+  label: string;
+  required?: boolean;
+  aliases: string[];
+}
+
+const FIELD_SPECS: FieldSpec[] = [
+  {
+    key: 'name_fr',
+    label: 'Nom produit (FR)',
+    required: true,
+    aliases: ['nom_fr', 'name_fr', 'nom', 'produit', 'product', 'article', 'title', 'name', 'libelle', 'libellé', 'designation', 'désignation'],
+  },
+  {
+    key: 'price',
+    label: 'Prix (TND)',
+    required: true,
+    aliases: ['prix', 'price', 'tarif', 'montant', 'pu', 'prix_vente', 'السعر', 'ثمن'],
+  },
+  {
+    key: 'category',
+    label: 'Catégorie',
+    aliases: ['categorie', 'catégorie', 'category', 'cat', 'famille', 'rayon', 'type', 'الصنف', 'الفئة'],
+  },
+  {
+    key: 'colors',
+    label: 'Couleurs',
+    aliases: ['couleurs', 'couleur', 'colors', 'color', 'coloris', 'teinte', 'الألوان', 'اللون'],
+  },
+  {
+    key: 'sizes',
+    label: 'Tailles / Pointures',
+    aliases: ['tailles', 'taille', 'pointures', 'pointure', 'sizes', 'size', 'المقاس', 'المقاسات'],
+  },
+  {
+    key: 'stock',
+    label: 'Stock / Quantité',
+    aliases: ['stock', 'qte', 'qté', 'qty', 'quantite', 'quantité', 'dispo', 'disponible', 'الكمية'],
+  },
+  {
+    key: 'compare_at_price',
+    label: 'Ancien prix (promo)',
+    aliases: ['ancien_prix', 'compare', 'promo', 'old_price', 'prix_barre', 'prix_initial'],
+  },
+  {
+    key: 'sku',
+    label: 'SKU / Référence',
+    aliases: ['sku', 'ref', 'réf', 'reference', 'référence', 'code', 'code_article', 'barcode'],
+  },
+  {
+    key: 'name_en',
+    label: 'Name (EN)',
+    aliases: ['nom_en', 'name_en', 'english'],
+  },
+  {
+    key: 'name_ar',
+    label: 'الاسم (AR)',
+    aliases: ['nom_ar', 'name_ar', 'arabic', 'الاسم', 'اسم'],
+  },
+  {
+    key: 'image_url',
+    label: 'URL Image',
+    aliases: ['image_url', 'image', 'photo', 'url', 'img', 'lien_image'],
+  },
+];
+
+const EMPTY_MAPPING: ColumnMapping = {
+  name_fr: -1,
+  price: -1,
+  category: -1,
+  colors: -1,
+  sizes: -1,
+  stock: -1,
+  compare_at_price: -1,
+  sku: -1,
+  name_en: -1,
+  name_ar: -1,
+  image_url: -1,
+};
 
 interface ParsedProductRow {
   rowIndex: number;
@@ -74,8 +178,7 @@ function parseCsvLine(line: string, delimiter: string): string[] {
 }
 
 function guessColorHex(name: string): string {
-  const key = name.trim().toLowerCase();
-  return COLOR_HEX_MAP[key] ?? '#263a30';
+  return COLOR_HEX_MAP[name.trim().toLowerCase()] ?? '#263a30';
 }
 
 function splitList(raw: string, fallback: string[]): string[] {
@@ -85,6 +188,29 @@ function splitList(raw: string, fallback: string[]): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
   return items.length > 0 ? Array.from(new Set(items)) : fallback;
+}
+
+function autoDetectMapping(headers: string[]): ColumnMapping {
+  const lower = headers.map((h) => h.toLowerCase().trim());
+  const used = new Set<number>();
+  const mapping: ColumnMapping = { ...EMPTY_MAPPING };
+
+  for (const spec of FIELD_SPECS) {
+    // First try exact match, then partial contains match
+    let matchIdx = lower.findIndex(
+      (h, i) => !used.has(i) && spec.aliases.some((a) => h === a)
+    );
+    if (matchIdx === -1) {
+      matchIdx = lower.findIndex(
+        (h, i) => !used.has(i) && spec.aliases.some((a) => h.includes(a))
+      );
+    }
+    if (matchIdx !== -1) {
+      mapping[spec.key] = matchIdx;
+      used.add(matchIdx);
+    }
+  }
+  return mapping;
 }
 
 export function AdminProductImportModal({
@@ -103,28 +229,11 @@ export function AdminProductImportModal({
   onImported: (created: Product[]) => void;
 }) {
   const { showToast } = useCart();
-  const [rows, setRows] = useState<ParsedProductRow[]>([]);
   const [fileName, setFileName] = useState('');
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [rawRows, setRawRows] = useState<string[][]>([]);
+  const [mapping, setMapping] = useState<ColumnMapping>({ ...EMPTY_MAPPING });
   const [importing, setImporting] = useState(false);
-
-  if (!open) return null;
-
-  const downloadTemplate = () => {
-    const header =
-      'nom_fr;nom_en;nom_ar;categorie;prix;ancien_prix;sku;couleurs;tailles;stock;image_url';
-    const sample1 =
-      'Capuche Oversize;Oversize Hoodie;هودي واسع;clothes;79;99;JR-CAP-001;Noir|Beige;S|M|L|XL;10;';
-    const sample2 =
-      'Sneaker Urban;Urban Sneaker;حذاء رياضي;shoes;135;;JR-SH-001;Blanc|Noir;39|40|41|42|43|44;8;';
-    const csv = `\uFEFF${header}\n${sample1}\n${sample2}\n`;
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'modele-produits-jr.csv';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
 
   const matchCategory = (raw: string): Category | undefined => {
     const norm = raw.trim().toLowerCase();
@@ -147,6 +256,87 @@ export function AdminProductImportModal({
     );
   };
 
+  // Re-parse rows dynamically whenever the user adjusts Column Mapping dropdowns
+  const rows = useMemo<ParsedProductRow[]>(() => {
+    if (!rawRows.length) return [];
+    const existingSkus = new Set(existingProducts.map((p) => p.sku.toUpperCase()));
+
+    return rawRows.map((cols, idx) => {
+      const get = (field: MappingField) => {
+        const colIdx = mapping[field];
+        return colIdx >= 0 ? (cols[colIdx] ?? '').trim() : '';
+      };
+
+      const name_fr = get('name_fr');
+      const priceRaw = get('price').replace(',', '.').replace(/[^0-9.]/g, '');
+      const price = priceRaw ? Number(priceRaw) : NaN;
+      const compareRaw = get('compare_at_price').replace(',', '.').replace(/[^0-9.]/g, '');
+      const compare_at_price = compareRaw ? Number(compareRaw) : null;
+      const cat = matchCategory(get('category'));
+      const stockRaw = get('stock').replace(/[^0-9]/g, '');
+      const stock = stockRaw ? Number(stockRaw) : 10;
+      const sku =
+        get('sku') ||
+        `JRB-IMP-${String(existingProducts.length + idx + 1).padStart(3, '0')}`;
+
+      const colors = splitList(get('colors'), ['Noir']);
+      const isShoes = /shoe|chaussur|sbadri|basket|sneaker|botte|أحذي|حذاء|صباط/i.test(
+        `${cat?.slug ?? ''} ${cat?.name_fr ?? ''}`
+      );
+      const sizes = splitList(
+        get('sizes'),
+        isShoes ? ['39', '40', '41', '42', '43', '44'] : ['S', 'M', 'L', 'XL']
+      );
+
+      let error: string | undefined;
+      if (mapping.name_fr < 0) error = 'Colonne Nom non liée';
+      else if (mapping.price < 0) error = 'Colonne Prix non liée';
+      else if (!name_fr) error = 'Nom manquant';
+      else if (!Number.isFinite(price) || price <= 0) error = 'Prix invalide';
+      else if (existingSkus.has(sku.toUpperCase())) error = `SKU déjà utilisé (${sku})`;
+
+      existingSkus.add(sku.toUpperCase());
+
+      return {
+        rowIndex: idx + 2,
+        name_fr,
+        name_en: get('name_en') || name_fr,
+        name_ar: get('name_ar') || name_fr,
+        categoryLabel: cat?.name_fr ?? '—',
+        category_id: cat?.id ?? categories[0]?.id ?? 'cat-clothes',
+        price: Number.isFinite(price) ? price : 0,
+        compare_at_price:
+          compare_at_price && Number.isFinite(compare_at_price) ? compare_at_price : null,
+        sku,
+        colors,
+        sizes,
+        stock: Number.isFinite(stock) ? stock : 10,
+        image_url: get('image_url'),
+        error,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rawRows, mapping, existingProducts, categories]);
+
+  if (!open) return null;
+
+  const downloadTemplate = () => {
+    const header =
+      'nom_fr;nom_en;nom_ar;categorie;prix;ancien_prix;sku;couleurs;tailles;stock;image_url';
+    const sample1 =
+      'Capuche Oversize;Oversize Hoodie;هودي واسع;clothes;79;99;JR-CAP-001;Noir|Beige;S|M|L|XL;10;';
+    const sample2 =
+      'Sneaker Urban;Urban Sneaker;حذاء رياضي;shoes;135;;JR-SH-001;Blanc|Noir;39|40|41|42|43|44;8;';
+    const csv = `\uFEFF${header}\n${sample1}\n${sample2}\n`;
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'modele-produits-jr.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleFileChange = async (file: File | null) => {
     if (!file) return;
     setFileName(file.name);
@@ -158,87 +348,32 @@ export function AdminProductImportModal({
 
     if (lines.length < 2) {
       showToast('Le fichier CSV doit contenir un en-tête et au moins une ligne.');
-      setRows([]);
+      setHeaders([]);
+      setRawRows([]);
+      setMapping({ ...EMPTY_MAPPING });
       return;
     }
 
     const headerLine = lines[0];
     const delimiter =
       (headerLine.match(/;/g)?.length ?? 0) >= (headerLine.match(/,/g)?.length ?? 0) ? ';' : ',';
-    const headers = parseCsvLine(headerLine, delimiter).map((h) => h.toLowerCase().trim());
+    const parsedHeaders = parseCsvLine(headerLine, delimiter);
+    const parsedData = lines.slice(1).map((line) => parseCsvLine(line, delimiter));
 
-    const colIdx = (aliases: string[]) =>
-      headers.findIndex((h) => aliases.some((a) => h === a || h.includes(a)));
-
-    const iNameFr = colIdx(['nom_fr', 'name_fr', 'nom', 'produit', 'product', 'title', 'name']);
-    const iNameEn = colIdx(['nom_en', 'name_en']);
-    const iNameAr = colIdx(['nom_ar', 'name_ar', 'الاسم']);
-    const iCat = colIdx(['categorie', 'catégorie', 'category', 'cat']);
-    const iPrice = colIdx(['prix', 'price', 'tarif', 'السعر']);
-    const iCompare = colIdx(['ancien_prix', 'compare', 'promo', 'old_price']);
-    const iSku = colIdx(['sku', 'ref', 'réf', 'code']);
-    const iColors = colIdx(['couleurs', 'couleur', 'colors', 'color', 'الألوان']);
-    const iSizes = colIdx(['tailles', 'taille', 'pointures', 'pointure', 'sizes', 'size']);
-    const iStock = colIdx(['stock', 'qte', 'qté', 'qty', 'quantite', 'quantité']);
-    const iImage = colIdx(['image_url', 'image', 'photo', 'url']);
-
-    const existingSkus = new Set(existingProducts.map((p) => p.sku.toUpperCase()));
-    const parsed: ParsedProductRow[] = [];
-
-    for (let i = 1; i < lines.length; i++) {
-      const cols = parseCsvLine(lines[i], delimiter);
-      const get = (idx: number) => (idx >= 0 ? (cols[idx] ?? '').trim() : '');
-
-      const name_fr = get(iNameFr);
-      const priceRaw = get(iPrice).replace(',', '.').replace(/[^0-9.]/g, '');
-      const price = Number(priceRaw);
-      const compareRaw = get(iCompare).replace(',', '.').replace(/[^0-9.]/g, '');
-      const compare_at_price = compareRaw ? Number(compareRaw) : null;
-      const cat = matchCategory(get(iCat));
-      const stockRaw = get(iStock).replace(/[^0-9]/g, '');
-      const stock = stockRaw ? Number(stockRaw) : 10;
-      const sku =
-        get(iSku) ||
-        `JRB-IMP-${String(existingProducts.length + i).padStart(3, '0')}`;
-
-      const colors = splitList(get(iColors), ['Noir']);
-      const isShoes = /shoe|chaussur|sbadri|basket|sneaker|botte|أحذي|حذاء|صباط/i.test(
-        `${cat?.slug ?? ''} ${cat?.name_fr ?? ''}`
-      );
-      const sizes = splitList(
-        get(iSizes),
-        isShoes ? ['39', '40', '41', '42', '43', '44'] : ['S', 'M', 'L', 'XL']
-      );
-
-      let error: string | undefined;
-      if (!name_fr) error = 'Nom manquant';
-      else if (!Number.isFinite(price) || price <= 0) error = 'Prix invalide';
-      else if (existingSkus.has(sku.toUpperCase())) error = `SKU déjà utilisé (${sku})`;
-
-      existingSkus.add(sku.toUpperCase());
-
-      parsed.push({
-        rowIndex: i + 1,
-        name_fr,
-        name_en: get(iNameEn) || name_fr,
-        name_ar: get(iNameAr) || name_fr,
-        categoryLabel: cat?.name_fr ?? '—',
-        category_id: cat?.id ?? categories[0]?.id ?? 'cat-clothes',
-        price: Number.isFinite(price) ? price : 0,
-        compare_at_price: compare_at_price && Number.isFinite(compare_at_price) ? compare_at_price : null,
-        sku,
-        colors,
-        sizes,
-        stock: Number.isFinite(stock) ? stock : 10,
-        image_url: get(iImage),
-        error,
-      });
-    }
-
-    setRows(parsed);
+    setHeaders(parsedHeaders);
+    setRawRows(parsedData);
+    setMapping(autoDetectMapping(parsedHeaders));
   };
 
   const validRows = rows.filter((r) => !r.error);
+  const missingRequired = mapping.name_fr < 0 || mapping.price < 0;
+
+  const resetModal = () => {
+    setFileName('');
+    setHeaders([]);
+    setRawRows([]);
+    setMapping({ ...EMPTY_MAPPING });
+  };
 
   const handleImport = async () => {
     if (!validRows.length || importing) return;
@@ -378,8 +513,7 @@ export function AdminProductImportModal({
       if (createdList.length > 0) {
         onImported(createdList);
         showToast(`${createdList.length} produit(s) importé(s) avec succès`);
-        setRows([]);
-        setFileName('');
+        resetModal();
         onClose();
       }
     } finally {
@@ -394,7 +528,7 @@ export function AdminProductImportModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl rounded-3xl bg-[#faf9f6] p-6 space-y-4 max-h-[90vh] overflow-y-auto shadow-2xl"
+        className="w-full max-w-4xl rounded-3xl bg-[#faf9f6] p-6 space-y-5 max-h-[92vh] overflow-y-auto shadow-2xl"
       >
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -402,9 +536,8 @@ export function AdminProductImportModal({
               Importer des produits (Excel / CSV)
             </h2>
             <p className="text-[12px] text-[#62685e] mt-1">
-              Dans Excel, choisissez <strong>Enregistrer sous → CSV UTF-8</strong> puis importez le
-              fichier ici. Les séparateurs <code>;</code> et <code>,</code> sont reconnus
-              automatiquement.
+              Dans Excel, choisissez <strong>Enregistrer sous → CSV UTF-8</strong>. Même si vos
+              colonnes ont d&apos;autres noms, associez-les simplement ci-dessous.
             </p>
           </div>
           <button
@@ -441,11 +574,80 @@ export function AdminProductImportModal({
           </button>
         </div>
 
+        {/* Step 1: Interactive Column Mapping */}
+        {headers.length > 0 && (
+          <div className="rounded-2xl border border-[#dedbd3] bg-white p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 text-[13px] font-bold text-[#263a30]">
+                <SlidersHorizontal className="w-4 h-4" />
+                <span>Correspondance des colonnes ({headers.length} colonnes détectées)</span>
+              </div>
+              {missingRequired && (
+                <span className="text-[11px] font-semibold text-[#8f2e24]">
+                  Liez au moins Nom (FR) et Prix (TND)
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {FIELD_SPECS.map((spec) => {
+                const selectedCol = mapping[spec.key];
+                const isMissingReq = spec.required && selectedCol < 0;
+                return (
+                  <label
+                    key={spec.key}
+                    className={`rounded-xl border p-2.5 space-y-1 transition-colors ${
+                      isMissingReq
+                        ? 'border-[#e3c7c4] bg-[#fdf5f4]'
+                        : selectedCol >= 0
+                          ? 'border-[#c9d6cb] bg-[#f4f8f4]'
+                          : 'border-[#e5e2da] bg-[#faf9f6]'
+                    }`}
+                  >
+                    <span className="block text-[11px] font-bold text-[#242822]">
+                      {spec.label}
+                      {spec.required && <span className="text-[#9f3126] ms-0.5">*</span>}
+                    </span>
+                    <select
+                      value={selectedCol}
+                      onChange={(e) => {
+                        const nextVal = Number(e.target.value);
+                        setMapping((prev) => ({ ...prev, [spec.key]: nextVal }));
+                      }}
+                      className="w-full rounded-lg border border-[#d3d1c7] bg-white px-2.5 py-1.5 text-[12px] text-[#242822]"
+                    >
+                      <option value={-1}>— Ignorer —</option>
+                      {headers.map((h, i) => {
+                        const sample = rawRows[0]?.[i] ?? '';
+                        const shortSample =
+                          sample.length > 18 ? `${sample.slice(0, 18)}…` : sample;
+                        return (
+                          <option key={`${h}-${i}`} value={i}>
+                            {h}
+                            {shortSample ? ` (${shortSample})` : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Step 2: Live Preview Table */}
         {rows.length > 0 ? (
           <div className="rounded-2xl border border-[#dedbd3] bg-white overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="px-4 py-2.5 bg-[#f4f2ec] border-b border-[#e5e2da] flex items-center justify-between text-[12px]">
+              <strong className="text-[#263a30]">Aperçu des données ({rows.length} lignes)</strong>
+              <span className="text-[#1f5132] font-semibold">
+                {validRows.length} prêt(s) · {rows.length - validRows.length} erreur(s)
+              </span>
+            </div>
+            <div className="overflow-x-auto max-h-[260px]">
               <table className="w-full text-[12px]">
-                <thead className="bg-[#f4f2ec] text-[#405747] text-[10px] uppercase tracking-wide">
+                <thead className="bg-[#faf9f6] text-[#405747] text-[10px] uppercase tracking-wide sticky top-0">
                   <tr>
                     <th className="py-2.5 px-3 text-start">#</th>
                     <th className="py-2.5 px-3 text-start">Produit</th>
@@ -471,12 +673,12 @@ export function AdminProductImportModal({
                       <td className="py-2.5 px-3">
                         {row.error ? (
                           <span className="inline-flex items-center gap-1 text-[#8f2e24] font-semibold">
-                            <AlertCircle className="w-3.5 h-3.5" />
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
                             {row.error}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[#1f5132] font-semibold">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                             Prêt
                           </span>
                         )}
@@ -490,7 +692,10 @@ export function AdminProductImportModal({
         ) : (
           <div className="rounded-2xl border border-dashed border-[#d7d5cc] bg-white/60 p-8 text-center space-y-2 text-[13px] text-[#62685e]">
             <FileSpreadsheet className="w-8 h-8 mx-auto text-[#405747]" />
-            <p>Téléchargez le modèle, remplissez vos articles dans Excel puis importez le CSV.</p>
+            <p>
+              Importez n&apos;importe quel fichier CSV : vous pourrez ensuite relier chaque colonne
+              de votre fichier aux champs de la boutique.
+            </p>
           </div>
         )}
 
@@ -504,7 +709,7 @@ export function AdminProductImportModal({
           </button>
           <button
             type="button"
-            disabled={!validRows.length || importing}
+            disabled={!validRows.length || missingRequired || importing}
             onClick={() => void handleImport()}
             className="rounded-full bg-[#263a30] hover:bg-[#3b5544] text-white px-6 py-2.5 text-[13px] font-semibold disabled:opacity-50"
           >
