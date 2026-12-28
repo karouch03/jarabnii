@@ -2436,7 +2436,12 @@ export function AdminDashboardClient({
         categories={categories}
         existingProducts={products}
         supabaseConnected={supabaseConnected}
-        onImported={(created) => setProducts((prev) => [...created, ...prev])}
+        onImported={(createdProducts, createdCategories) => {
+          if (createdCategories.length > 0) {
+            setCategories((prev) => [...prev, ...createdCategories]);
+          }
+          setProducts((prev) => [...createdProducts, ...prev]);
+        }}
       />
 
       {/* Order Detail Modal */}

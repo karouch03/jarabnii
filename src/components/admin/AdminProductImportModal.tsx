@@ -118,6 +118,7 @@ interface ParsedProductRow {
   name_ar: string;
   categoryLabel: string;
   category_id: string;
+  isNewCategory: boolean;
   price: number;
   compare_at_price: number | null;
   sku: string;
@@ -226,7 +227,7 @@ export function AdminProductImportModal({
   categories: Category[];
   existingProducts: Product[];
   supabaseConnected: boolean;
-  onImported: (created: Product[]) => void;
+  onImported: (createdProducts: Product[], createdCategories: Category[]) => void;
 }) {
   const { showToast } = useCart();
   const [fileName, setFileName] = useState('');
@@ -235,13 +236,19 @@ export function AdminProductImportModal({
   const [mapping, setMapping] = useState<ColumnMapping>({ ...EMPTY_MAPPING });
   const [importing, setImporting] = useState(false);
 
-  const matchCategory = (raw: string): Category | undefined => {
-    const norm = raw.trim().toLowerCase();
-    if (!norm) return categories[0];
-    return (
+  const matchCategory = (raw: string): { existing?: Category; isNew: boolean; label: string } => {
+    const trimmed = raw.trim();
+    const norm = trimmed.toLowerCase();
+    if (!norm) {
+      const fallback = categories[0];
+      return { existing: fallback, isNew: false, label: fallback?.name_fr ?? 'Général' };
+    }
+    const slug = slugify(trimmed);
+    const found =
       categories.find(
         (c) =>
           c.slug.toLowerCase() === norm ||
+          c.slug.toLowerCase() === slug ||
           c.name_fr.toLowerCase() === norm ||
           c.name_en.toLowerCase() === norm ||
           c.name_ar.toLowerCase() === norm
@@ -251,9 +258,12 @@ export function AdminProductImportModal({
           c.name_fr.toLowerCase().includes(norm) ||
           c.name_en.toLowerCase().includes(norm) ||
           c.slug.toLowerCase().includes(norm)
-      ) ??
-      categories[0]
-    );
+      );
+    if (found) {
+      return { existing: found, isNew: false, label: found.name_fr };
+    }
+    const prettyLabel = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);
+    return { existing: undefined, isNew: true, label: prettyLabel };
   };
 
   // Re-parse rows dynamically whenever the user adjusts Column Mapping dropdowns
@@ -272,7 +282,7 @@ export function AdminProductImportModal({
       const price = priceRaw ? Number(priceRaw) : NaN;
       const compareRaw = get('compare_at_price').replace(',', '.').replace(/[^0-9.]/g, '');
       const compare_at_price = compareRaw ? Number(compareRaw) : null;
-      const cat = matchCategory(get('category'));
+      const catMatch = matchCategory(get('category'));
       const stockRaw = get('stock').replace(/[^0-9]/g, '');
       const stock = stockRaw ? Number(stockRaw) : 10;
       const sku =
@@ -281,7 +291,7 @@ export function AdminProductImportModal({
 
       const colors = splitList(get('colors'), ['Noir']);
       const isShoes = /shoe|chaussur|sbadri|basket|sneaker|botte|أحذي|حذاء|صباط/i.test(
-        `${cat?.slug ?? ''} ${cat?.name_fr ?? ''}`
+        `${catMatch.existing?.slug ?? ''} ${catMatch.label}`
       );
       const sizes = splitList(
         get('sizes'),
@@ -302,8 +312,9 @@ export function AdminProductImportModal({
         name_fr,
         name_en: get('name_en') || name_fr,
         name_ar: get('name_ar') || name_fr,
-        categoryLabel: cat?.name_fr ?? '—',
-        category_id: cat?.id ?? categories[0]?.id ?? 'cat-clothes',
+        categoryLabel: catMatch.label,
+        category_id: catMatch.existing?.id ?? '',
+        isNewCategory: catMatch.isNew,
         price: Number.isFinite(price) ? price : 0,
         compare_at_price:
           compare_at_price && Number.isFinite(compare_at_price) ? compare_at_price : null,
@@ -379,6 +390,8 @@ export function AdminProductImportModal({
     if (!validRows.length || importing) return;
     setImporting(true);
     const createdList: Product[] = [];
+    const createdCategories: Category[] = [];
+    const createdCatBySlug = new Map<string, Category>();
 
     try {
       const now = new Date().toISOString();
@@ -389,6 +402,76 @@ export function AdminProductImportModal({
       }
 
       for (const row of validRows) {
+        let resolvedCategoryId = row.category_id;
+        let resolvedCategory = categories.find((c) => c.id === row.category_id);
+
+        if (row.isNewCategory && row.categoryLabel) {
+          const catSlug = slugify(row.categoryLabel) || `cat-${Date.now()}`;
+          const cached = createdCatBySlug.get(catSlug);
+          if (cached) {
+            resolvedCategory = cached;
+            resolvedCategoryId = cached.id;
+          } else {
+            const newCat: Category = {
+              id: `cat-${Date.now()}-${createdCategories.length}`,
+              slug: catSlug,
+              name_fr: row.categoryLabel,
+              name_en: row.categoryLabel,
+              name_ar: row.categoryLabel,
+              description_fr: '',
+              description_en: '',
+              description_ar: '',
+              image_url: row.image_url || null,
+              sort_order: categories.length + createdCategories.length + 1,
+              is_active: true,
+              created_at: now,
+              updated_at: now,
+            };
+
+            if (supabase) {
+              const { data: existingCat } = await supabase
+                .from('categories')
+                .select()
+                .eq('slug', catSlug)
+                .maybeSingle();
+
+              if (existingCat) {
+                resolvedCategory = existingCat as Category;
+                resolvedCategoryId = existingCat.id;
+                createdCatBySlug.set(catSlug, existingCat as Category);
+              } else {
+                const { data: savedCat, error: catErr } = await supabase
+                  .from('categories')
+                  .insert({
+                    slug: newCat.slug,
+                    name_fr: newCat.name_fr,
+                    name_en: newCat.name_en,
+                    name_ar: newCat.name_ar,
+                    image_url: newCat.image_url,
+                    sort_order: newCat.sort_order,
+                    is_active: true,
+                  })
+                  .select()
+                  .single();
+                if (catErr || !savedCat) {
+                  showToast(`Catégorie "${row.categoryLabel}" : ${catErr?.message ?? 'échec'}`);
+                  continue;
+                }
+                const saved = savedCat as Category;
+                createdCatBySlug.set(catSlug, saved);
+                createdCategories.push(saved);
+                resolvedCategory = saved;
+                resolvedCategoryId = saved.id;
+              }
+            } else {
+              createdCatBySlug.set(catSlug, newCat);
+              createdCategories.push(newCat);
+              resolvedCategory = newCat;
+              resolvedCategoryId = newCat.id;
+            }
+          }
+        }
+
         const tempId = `prod-${Date.now()}-${row.rowIndex}`;
         const slug = `${slugify(row.name_fr)}-${String(Date.now()).slice(-4)}-${row.rowIndex}`;
         const imagesToSave = row.image_url ? [row.image_url] : [];
@@ -397,8 +480,8 @@ export function AdminProductImportModal({
           id: tempId,
           sku: row.sku,
           slug,
-          category_id: row.category_id,
-          category: categories.find((c) => c.id === row.category_id),
+          category_id: resolvedCategoryId,
+          category: resolvedCategory,
           name_fr: row.name_fr,
           name_en: row.name_en,
           name_ar: row.name_ar,
@@ -511,8 +594,12 @@ export function AdminProductImportModal({
       }
 
       if (createdList.length > 0) {
-        onImported(createdList);
-        showToast(`${createdList.length} produit(s) importé(s) avec succès`);
+        onImported(createdList, createdCategories);
+        const catMsg =
+          createdCategories.length > 0
+            ? ` (+${createdCategories.length} catégorie(s) créée(s))`
+            : '';
+        showToast(`${createdList.length} produit(s) importé(s)${catMsg}`);
         resetModal();
         onClose();
       }
@@ -665,7 +752,14 @@ export function AdminProductImportModal({
                         <strong className="text-[#242822]">{row.name_fr || '—'}</strong>
                         <div className="text-[10px] text-[#71766d] font-mono">{row.sku}</div>
                       </td>
-                      <td className="py-2.5 px-3">{row.categoryLabel}</td>
+                      <td className="py-2.5 px-3">
+                        <span>{row.categoryLabel}</span>
+                        {row.isNewCategory && (
+                          <span className="ms-1.5 inline-flex items-center rounded-full bg-[#e6f0e8] text-[#1f5132] px-2 py-0.5 text-[10px] font-bold">
+                            + nouvelle
+                          </span>
+                        )}
+                      </td>
                       <td className="py-2.5 px-3 font-semibold">{row.price} TND</td>
                       <td className="py-2.5 px-3 text-[11px] text-[#50574d]">
                         {row.colors.join(', ')} · {row.sizes.join(', ')} ({row.stock}/var)
